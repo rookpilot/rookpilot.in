@@ -18,6 +18,7 @@ import { BUILDING_TYPE_INFO, formatAddressLine } from "@/lib/domain/building";
 import { createSettingsActions } from "../actions";
 import { BuildingForm } from "./building-form";
 import { ChatSettings } from "./chat-settings";
+import { Connections } from "./connections";
 import { ThemePicker } from "./theme-picker";
 
 export function SettingsView() {
@@ -77,6 +78,10 @@ export function SettingsView() {
 
       <Section title="Chat" description="How Rookpilot works when you chat with it.">
         <ChatSettings />
+      </Section>
+
+      <Section title="Connections" description="Let Rookpilot use your Google apps.">
+        <Connections />
       </Section>
 
       <Section title="Appearance">
