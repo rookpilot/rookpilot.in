@@ -47,7 +47,7 @@ describe("GET /api/google/callback", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await GET(callback("code=c&state=other-state"));
-    expect(response.headers.get("location")).toBe("http://localhost:3000/app/settings?google=error");
+    expect(response.headers.get("location")).toBe("http://localhost:3000/app/settings?google=error&service=calendar");
     expect(response.headers.get("set-cookie")).toContain(`${CONNECT_COOKIE}=;`);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(upserts).toEqual([]);
@@ -68,7 +68,7 @@ describe("GET /api/google/callback", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await GET(callback("code=c&state=good-state"));
-    expect(response.headers.get("location")).toBe("http://localhost:3000/app/settings?google=connected");
+    expect(response.headers.get("location")).toBe("http://localhost:3000/app/settings?google=connected&service=calendar");
     expect(new URLSearchParams(fetchMock.mock.calls[0][1].body).get("redirect_uri")).toBe("http://localhost:3000/api/google/callback");
     expect(upserts).toHaveLength(1);
     expect(upserts[0]).toMatchObject({ google_email: "pat@example.com", scopes: ["openid", SERVICE_SCOPES.calendar], status: "connected" });
@@ -79,7 +79,7 @@ describe("GET /api/google/callback", () => {
     const upserts = fakeSupabase();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ access_token: "ya29", expires_in: 3599, refresh_token: "1//new", token_type: "Bearer", scope: "openid email" })));
     const response = await GET(callback("code=c&state=good-state"));
-    expect(response.headers.get("location")).toBe("http://localhost:3000/app/settings?google=error");
+    expect(response.headers.get("location")).toBe("http://localhost:3000/app/settings?google=error&service=calendar");
     expect(upserts).toEqual([]);
   });
 });

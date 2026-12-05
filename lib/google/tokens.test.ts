@@ -55,6 +55,15 @@ describe("getGoogleAccessToken", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("ignores a scope turned off in Settings that Google still reports", async () => {
+    const both = `openid ${SERVICE_SCOPES.calendar} ${SERVICE_SCOPES.gmail}`;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ access_token: "ya29.abc", expires_in: 3599, scope: both, token_type: "Bearer" })));
+    const { supabase } = fakeSupabase(calendarRow());
+    expect(await getGoogleAccessToken(supabase, "user-1", "calendar")).toBe("ya29.abc");
+    // Served from the cache now, which must not include gmail.
+    expect(await getGoogleAccessToken(supabase, "user-1", "gmail")).toBeNull();
+  });
+
   it("returns null when not connected or already expired", async () => {
     vi.stubGlobal("fetch", vi.fn());
     expect(await getGoogleAccessToken(fakeSupabase(null).supabase, "user-1", "calendar")).toBeNull();
