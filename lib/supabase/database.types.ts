@@ -111,6 +111,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"google_connections": {
+                  Row: {
+                    "created_at": string,"google_email": string | null,"refresh_token_enc": string,"scopes": (string)[],"status": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"google_email"?: string | null,"refresh_token_enc": string,"scopes"?: (string)[],"status"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"google_email"?: string | null,"refresh_token_enc"?: string,"scopes"?: (string)[],"status"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"items": {
                   Row: {
                     "brand": string,"building_id": string,"created_at": string,"id": string,"installed_on": string | null,"model": string,"name": string,"notes": string,"space_id": string,"template_key": string | null
