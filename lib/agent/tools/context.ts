@@ -1,6 +1,7 @@
 import { dataReducer } from "@/lib/data/reducer";
 import { loadAppData, persist } from "@/lib/data/remote";
-import { today, type AgentContext } from "../context";
+import { getGoogleAccessToken } from "@/lib/google/tokens";
+import { googleServices, today, type AgentContext } from "../context";
 import type { ToolContext } from "./define";
 
 /**
@@ -16,6 +17,7 @@ export async function loadToolContext(context: Partial<AgentContext> | undefined
   const building = data.buildings.find((b) => b.id === buildingId);
   if (!building) throw new Error(`Building ${buildingId} wasn't found, or this person can't see it.`);
 
+  const google = googleServices(context);
   const tools: ToolContext = {
     building,
     today: date,
@@ -23,6 +25,12 @@ export async function loadToolContext(context: Partial<AgentContext> | undefined
     async save(action) {
       await persist(supabase, action, tools.data);
       tools.data = dataReducer(tools.data, action);
+    },
+    google,
+    async googleToken(service) {
+      if (!google[service]) return null;
+      const userId = context?.userId ?? (await supabase.auth.getClaims()).data?.claims?.sub;
+      return userId ? getGoogleAccessToken(supabase, userId, service) : null;
     },
   };
   return tools;

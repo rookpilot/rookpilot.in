@@ -5,6 +5,17 @@
 // (personMessage in state.ts). Changing a prompt drops old thinking in saved chats, which
 // callClaude handles (see llm.ts).
 
+import type { GoogleServices } from "./context";
+
+/** The agent node's prompt for this person: the base prompt, plus a line for each Google app they've connected. */
+export function agentSystemPrompt(google: GoogleServices): string {
+  return google.calendar ? `${AGENT_SYSTEM_PROMPT}\n\n${CALENDAR_SECTION}` : AGENT_SYSTEM_PROMPT;
+}
+
+/** Added when Google Calendar is connected. */
+const CALENDAR_SECTION = `# Google Calendar
+You can also read and change the person's Google Calendar with the calendar tools. Calendar events are separate from Rookpilot's own schedules and reminders, so don't mix them up: add a calendar event only when they ask for one, and keep using schedules for upkeep reminders unless they ask otherwise.`;
+
 /** The agent node: replies to the person or asks to use tools. */
 export const AGENT_SYSTEM_PROMPT = `# Role
 You are Rookpilot, an assistant that helps people take care of their home or building: upkeep, repairs, and projects. When you use tools, the app runs them and gives you the results, and you keep going until you can reply.

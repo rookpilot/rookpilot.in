@@ -1,6 +1,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { GraphNode } from "@langchain/langgraph";
+import type { GoogleService } from "@/lib/google/scopes";
 import type { AgentContext } from "../context";
+import { CALENDAR_NOT_CONNECTED } from "../tools/calendar";
 import { pendingToolCalls, type AgentState, type Decision, type ToolCall } from "../state";
 import { findTool, type ToolContext } from "../tools";
 import { loadToolContext } from "../tools/context";
@@ -9,6 +11,12 @@ import { loadToolContext } from "../tools/context";
 // Writes and deletes only get here after human_review, so each one has the person's decision.
 
 type ToolResult = Anthropic.Beta.BetaToolResultBlockParam;
+
+/** When Claude calls a Google tool for an app that isn't connected (say it was turned off mid-chat). */
+const NOT_CONNECTED: Record<GoogleService, string> = {
+  calendar: CALENDAR_NOT_CONNECTED,
+  gmail: "Gmail isn't connected anymore. Ask them to reconnect it in Settings.",
+};
 
 /** How a cancelled change's result starts. The saved chat leaves these out (transcript.ts). */
 export const CANCELLED = "The person cancelled this change";
@@ -36,6 +44,7 @@ async function runOne(call: ToolCall, decision: Decision | undefined, context: T
 
   const tool = findTool(call.name);
   if (!tool) return result(`There's no tool called ${call.name}.`, true);
+  if (tool.requires && !context.google[tool.requires]) return result(NOT_CONNECTED[tool.requires], true);
 
   let input = call.input;
   if (tool.kind !== "read") {

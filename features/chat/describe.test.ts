@@ -45,4 +45,18 @@ describe("describeChange", () => {
   it("still works before the app's data has loaded", () => {
     expect(describeChange(change("delete_item", { id: "furnace" }, "delete"), null)).toMatchObject({ title: "Delete item", record: "Unknown record" });
   });
+
+  it("shows calendar events with the name the server looked up and readable times", () => {
+    const view = describeChange(
+      { ...change("update_calendar_event", { event_id: "ev1", start: "2026-11-21T15:00", end: "2026-11-21T16:00", all_day: false }), record: "Dentist · Sat, Nov 21, 3:00 PM – 4:00 PM" },
+      fakeData(),
+    );
+    expect(view).toMatchObject({ title: "Change calendar event", record: "Dentist · Sat, Nov 21, 3:00 PM – 4:00 PM" });
+    expect(view.fields.map(({ label, text, edit }) => ({ label, text, edit }))).toEqual([
+      { label: "Start", text: "Nov 21, 3:00 PM", edit: "text" },
+      { label: "End", text: "Nov 21, 4:00 PM", edit: "text" },
+      { label: "All day", text: "No", edit: undefined },
+    ]);
+    expect(describeChange(change("delete_calendar_event", { event_id: "ev1" }, "delete"), fakeData())).toMatchObject({ title: "Delete calendar event", record: "Calendar event", fields: [] });
+  });
 });
