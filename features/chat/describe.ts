@@ -39,6 +39,9 @@ const TITLES: Record<string, string | ((input: Record<string, unknown>) => strin
   create_item: "New item",
   update_item: "Change item",
   delete_item: "Delete item",
+  create_calendar_event: "New calendar event",
+  update_calendar_event: "Change calendar event",
+  delete_calendar_event: "Delete calendar event",
 };
 
 const LABELS: Record<string, string> = {
@@ -52,6 +55,8 @@ const LABELS: Record<string, string> = {
   done_on: "Done on",
   contact_ids: "Helped by",
   active: "Active",
+  all_day: "All day",
+  description: "Notes",
 };
 
 /** Fields that are choices from a list. Shown nicely, but not editable on the card. */
@@ -88,6 +93,7 @@ function show(key: string, value: unknown, data: AppData | null): string {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number" && ["budget", "cost"].includes(key)) return `$${value.toLocaleString()}`;
   if (typeof value === "string" && key.endsWith("_on")) return formatShortDate(value, data?.today);
+  if (typeof value === "string" && (key === "start" || key === "end")) return formatEventField(value, data?.today);
   if (typeof value === "string") return value;
   return JSON.stringify(value);
 }
@@ -99,12 +105,23 @@ function editAs(key: string, value: unknown): Field["edit"] {
   return undefined;
 }
 
+/** A calendar event's start or end: a date, or a local time like "2026-12-06T15:00" shown as "Dec 6, 3:00 PM". */
+function formatEventField(value: string, today?: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!match) return /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatShortDate(value, today) : value;
+  const [, day, hours, minutes] = match;
+  const clock = new Date(Date.UTC(2000, 0, 1, Number(hours), Number(minutes))).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+  return `${formatShortDate(day, today)}, ${clock}`;
+}
+
 export function describeChange(change: PendingChange, data: AppData | null): ChangeView {
   const title = TITLES[change.tool];
-  const { id, ...rest } = change.input;
+  // Calendar events live in Google, so the server looks up their name (change.record).
+  const { id, event_id, ...rest } = change.input;
+  const record = change.record ?? (event_id !== undefined ? "Calendar event" : id === undefined ? undefined : (recordName(change.tool, id, data) ?? "Unknown record"));
   return {
     title: typeof title === "function" ? title(change.input) : (title ?? change.tool),
-    record: id === undefined ? undefined : (recordName(change.tool, id, data) ?? "Unknown record"),
+    record,
     fields: Object.entries(rest).map(([key, value]) => ({ key, label: label(key), text: show(key, value, data), edit: editAs(key, value), value })),
   };
 }

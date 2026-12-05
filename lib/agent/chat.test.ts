@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./llm", () => ({ callClaude: vi.fn() }));
 vi.mock("./tools/context", () => ({ loadToolContext: vi.fn() }));
 
-import { chatTitle, loadChat, streamAnswer, streamMessage, type ChatEvent } from "./chat";
+import { chatTitle, connectedServices, loadChat, streamAnswer, streamMessage, type ChatEvent } from "./chat";
 import { callClaude } from "./llm";
 import type { PendingChange } from "./nodes/humanReview";
 import { loadToolContext } from "./tools/context";
@@ -276,5 +276,14 @@ describe("chatTitle", () => {
     const title = chatTitle("a".repeat(200));
     expect(title).toHaveLength(80);
     expect(title.endsWith("…")).toBe(true);
+  });
+});
+
+describe("connectedServices", () => {
+  it("gives the agent only the Google apps that are connected and not expired", () => {
+    const calendar = "https://www.googleapis.com/auth/calendar.events";
+    expect(connectedServices(null)).toEqual({ calendar: false, gmail: false });
+    expect(connectedServices({ scopes: ["openid", calendar], status: "connected" })).toEqual({ calendar: true, gmail: false });
+    expect(connectedServices({ scopes: ["openid", calendar], status: "expired" })).toEqual({ calendar: false, gmail: false });
   });
 });

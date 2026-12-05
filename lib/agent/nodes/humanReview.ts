@@ -25,6 +25,8 @@ export type PendingChange = {
   input: Record<string, unknown>;
   /** What else goes with it, like the items in a room being deleted. */
   effects?: string;
+  /** The record's name, for records the app doesn't have (like a Google Calendar event). */
+  record?: string;
 };
 
 export type Decisions = Record<string, Decision>;
@@ -51,18 +53,25 @@ export const humanReviewNode: GraphNode<typeof AgentState, Partial<AgentContext>
   return { decisions: { ...confirmed, ...answers } };
 };
 
-/** Fills in what else each delete takes with it, so the card can say so. */
+/**
+ * Fills in what else each delete takes with it, and the names of records the app doesn't have
+ * (like calendar events), so the card can say so.
+ */
 async function addEffects(changes: PendingChange[], context: Partial<AgentContext> | undefined) {
-  const withEffects = changes.filter((change) => findTool(change.tool)?.effects);
-  if (withEffects.length === 0) return;
+  const described = changes.filter((change) => findTool(change.tool)?.effects || findTool(change.tool)?.record);
+  if (described.length === 0) return;
   const toolContext = await loadToolContext(context);
-  for (const change of withEffects) {
-    const tool = findTool(change.tool)!;
-    try {
-      const effects = tool.effects!(tool.parse(change.input), toolContext);
-      if (effects) change.effects = effects;
-    } catch {
-      // Bad input: the tools node sends the error back to Claude, so the card just shows the change.
-    }
-  }
+  await Promise.all(
+    described.map(async (change) => {
+      const tool = findTool(change.tool)!;
+      try {
+        const input = tool.parse(change.input);
+        const [effects, record] = await Promise.all([tool.effects?.(input, toolContext), tool.record?.(input, toolContext)]);
+        if (effects) change.effects = effects;
+        if (record) change.record = record;
+      } catch {
+        // Bad input: the tools node sends the error back to Claude, so the card just shows the change.
+      }
+    }),
+  );
 }

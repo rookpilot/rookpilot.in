@@ -4,7 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import * as z from "zod";
 import type { Database } from "@/lib/supabase/database.types";
 import type { ConfirmMode } from "./confirm";
-import { today, type AgentContext } from "./context";
+import { hasService } from "@/lib/google/scopes";
+import { NO_GOOGLE, today, type AgentContext, type GoogleServices } from "./context";
 import { agentGraph } from "./graph";
 import type { PendingChange } from "./nodes/humanReview";
 import type { Message } from "./llm";
@@ -161,10 +162,12 @@ async function configFor(supabase: Client, input: Conversation): Promise<Config 
   const userId = data?.claims?.sub;
   if (!userId) return error("You're signed out. Sign in again to keep chatting.");
 
-  const [{ data: building }, { data: profile }] = await Promise.all([
+  const [{ data: building }, { data: profile }, { data: google }] = await Promise.all([
     supabase.from("buildings").select("id").eq("id", input.buildingId).maybeSingle(),
     // Their chat settings. Read here, not sent by the chat, so they always match what's saved.
     supabase.from("profiles").select("confirm_mode").eq("id", userId).maybeSingle(),
+    // Which Google apps they've connected (never the token), so the agent only gets those tools.
+    supabase.from("google_connections").select("scopes, status").eq("user_id", userId).maybeSingle(),
   ]);
   if (!building) return error("That building wasn't found.");
 
@@ -172,8 +175,21 @@ async function configFor(supabase: Client, input: Conversation): Promise<Config 
     // The thread is tied to the person, so nobody can pick up someone else's conversation.
     configurable: { thread_id: `${userId}:${input.threadId}` },
     // confirmMode() falls back to the default if the saved value isn't a level.
-    context: { buildingId: input.buildingId, supabase, today: "today" in input ? input.today : undefined, confirmMode: profile?.confirm_mode as ConfirmMode | undefined },
+    context: {
+      buildingId: input.buildingId,
+      supabase,
+      userId,
+      today: "today" in input ? input.today : undefined,
+      confirmMode: profile?.confirm_mode as ConfirmMode | undefined,
+      google: connectedServices(google),
+    },
   };
+}
+
+/** Which Google apps a google_connections row covers. An expired connection covers none. */
+export function connectedServices(row: { scopes: string[]; status: string } | null): GoogleServices {
+  if (!row || row.status !== "connected") return NO_GOOGLE;
+  return { calendar: hasService(row.scopes, "calendar"), gmail: hasService(row.scopes, "gmail") };
 }
 
 /** Longest chat title before it's cut short. */

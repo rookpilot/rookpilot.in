@@ -1,3 +1,5 @@
+import type { GoogleServices } from "../context";
+import { createCalendarEvent, deleteCalendarEvent, listCalendarEvents, updateCalendarEvent } from "./calendar";
 import type { AgentTool } from "./define";
 import { createContact, deleteContact, listContacts, updateContact } from "./contacts";
 import { listHistory } from "./history";
@@ -41,9 +43,25 @@ export const TOOLS: AgentTool[] = [
   listHistory,
 ];
 
-/** What's sent to Claude on every agent call. Same order every time, so it caches well. */
-export const TOOL_DEFINITIONS = TOOLS.map((tool) => tool.definition);
+/** Google Calendar tools. Only offered when the person has connected Google Calendar. */
+export const CALENDAR_TOOLS: AgentTool[] = [listCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent];
 
+const ALL_TOOLS = [...TOOLS, ...CALENDAR_TOOLS];
+
+/** The tools this person's agent gets: every app tool, plus the Google ones they've connected. */
+export function toolsFor(google: GoogleServices): AgentTool[] {
+  return ALL_TOOLS.filter((tool) => !tool.requires || google[tool.requires]);
+}
+
+/**
+ * What's sent to Claude on an agent call. Same order every time, so it caches well (one cached
+ * set per mix of connected Google apps).
+ */
+export function toolDefinitions(google: GoogleServices) {
+  return toolsFor(google).map((tool) => tool.definition);
+}
+
+/** Any tool by name, connected or not. The tools node checks the person has it before running it. */
 export function findTool(name: string): AgentTool | undefined {
-  return TOOLS.find((tool) => tool.name === name);
+  return ALL_TOOLS.find((tool) => tool.name === name);
 }

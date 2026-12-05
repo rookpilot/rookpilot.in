@@ -1,6 +1,8 @@
 import { dataReducer, type DataAction } from "@/lib/data/reducer";
 import type { AppData } from "@/lib/data/types";
 import type { Building } from "@/lib/domain/models";
+import type { GoogleService } from "@/lib/google/scopes";
+import { NO_GOOGLE, type GoogleServices } from "../context";
 import type { ToolContext } from "./define";
 
 // A tool context with a small made-up building, for tests. Changes go through the app's
@@ -51,7 +53,8 @@ export function fakeData(): AppData {
   };
 }
 
-export function fakeToolContext(): ToolContext & { saved: DataAction[] } {
+/** `google` says which Google apps are connected (none by default). */
+export function fakeToolContext(google: Partial<GoogleServices> = {}): ToolContext & { saved: DataAction[] } {
   const data = fakeData();
   const context = {
     building: data.buildings[0],
@@ -62,6 +65,9 @@ export function fakeToolContext(): ToolContext & { saved: DataAction[] } {
       context.saved.push(action);
       context.data = dataReducer(context.data, action);
     },
+    google: { ...NO_GOOGLE, ...google },
+    // A made-up token for each connected app.
+    googleToken: async (service: GoogleService) => (context.google[service] ? `token-${service}` : null),
   };
   return context;
 }

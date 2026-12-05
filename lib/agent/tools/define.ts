@@ -3,7 +3,9 @@ import * as z from "zod";
 import type { DataAction } from "@/lib/data/reducer";
 import type { AppData } from "@/lib/data/types";
 import type { Building, ISODate } from "@/lib/domain/models";
+import type { GoogleService } from "@/lib/google/scopes";
 import type { ChangeType, ToolKind } from "../confirm";
+import type { GoogleServices } from "../context";
 import type { Tool } from "../llm";
 
 // Every agent tool is made with defineTool(), so they all have the same shape.
@@ -17,6 +19,10 @@ export type ToolContext = {
   data: AppData;
   /** Saves one change with the app's own save code, the same way the app's buttons do. */
   save: (action: DataAction) => Promise<void>;
+  /** Which Google apps the person has connected. */
+  google: GoogleServices;
+  /** A fresh Google access token for one app, or null if it isn't connected (anymore). Never shown to Claude. */
+  googleToken: (service: GoogleService) => Promise<string | null>;
 };
 
 export type AgentTool = {
@@ -31,8 +37,14 @@ export type AgentTool = {
   parse: (input: unknown) => unknown;
   run: (input: unknown, context: ToolContext) => Promise<unknown>;
   /** For deletes: what else goes with the record, shown on the confirm card. */
-  effects?: (input: unknown, context: ToolContext) => string | undefined;
+  effects?: (input: unknown, context: ToolContext) => Effect;
+  /** For records outside the app (like calendar events): the record's name for the confirm card. */
+  record?: (input: unknown, context: ToolContext) => Promise<string | undefined>;
+  /** Only offered to Claude when this Google app is connected. */
+  requires?: GoogleService;
 };
+
+type Effect = string | undefined | Promise<string | undefined>;
 
 /**
  * Added to every write tool. Claude says whether it filled anything in, and a guess always gets
@@ -54,9 +66,11 @@ export function defineTool<Input extends z.ZodObject>(options: {
   description: string;
   input: Input;
   run: (input: z.infer<Input>, context: ToolContext) => Promise<unknown>;
-  effects?: (input: z.infer<Input>, context: ToolContext) => string | undefined;
+  effects?: (input: z.infer<Input>, context: ToolContext) => Effect;
+  record?: (input: z.infer<Input>, context: ToolContext) => Promise<string | undefined>;
+  requires?: GoogleService;
 }): AgentTool {
-  const { name, kind, description, input, run, effects } = options;
+  const { name, kind, description, input, run, effects, record, requires } = options;
   const schema = kind === "write" ? input.extend({ guessed }) : input;
   const change = options.change ?? (name.startsWith("create_") ? "new" : "edit");
 
@@ -78,6 +92,8 @@ export function defineTool<Input extends z.ZodObject>(options: {
     },
     run: (args, context) => run(args as z.infer<Input>, context),
     ...(effects && { effects: (args: unknown, context: ToolContext) => effects(args as z.infer<Input>, context) }),
+    ...(record && { record: (args: unknown, context: ToolContext) => record(args as z.infer<Input>, context) }),
+    ...(requires && { requires }),
   };
 }
 

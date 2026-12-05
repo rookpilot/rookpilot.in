@@ -11,7 +11,8 @@ import { buildAgentGraph } from "./graph";
 import { callClaude, type Message } from "./llm";
 import type { PendingChange } from "./nodes/humanReview";
 import { lastReply } from "./state";
-import { findTool, TOOLS } from "./tools";
+import { CALENDAR_TOOLS, findTool, TOOLS } from "./tools";
+import { CALENDAR_NOT_CONNECTED } from "./tools/calendar";
 import { loadToolContext } from "./tools/context";
 import { fakeToolContext } from "./tools/fakeContext";
 
@@ -32,9 +33,9 @@ function claudeCalls(...calls: { name: string; input: Record<string, unknown> }[
 }
 
 /** A fresh graph and conversation for each test. */
-function setup(confirmMode?: ConfirmMode) {
+function setup(confirmMode?: ConfirmMode, google?: { calendar: boolean; gmail: boolean }) {
   const graph = buildAgentGraph();
-  const config = { configurable: { thread_id: crypto.randomUUID() }, context: { buildingId: "b1", confirmMode, today: "2026-11-20" } };
+  const config = { configurable: { thread_id: crypto.randomUUID() }, context: { buildingId: "b1", confirmMode, today: "2026-11-20", google } };
   const send = (content: string) => graph.invoke({ messages: [{ role: "user", content }] }, config);
   const resume = (decisions: Record<string, unknown>) => graph.invoke(new Command({ resume: decisions }), config);
   const pending = async () => {
@@ -228,6 +229,72 @@ describe("agent graph", () => {
     const out = await setup().send("show me my stuff");
 
     expect(toolResults(out.messages)[0]).toMatchObject({ tool_use_id: "toolu_0", is_error: true });
+  });
+});
+
+describe("Google Calendar", () => {
+  const calendarOn = { calendar: true, gmail: false };
+  beforeEach(() => vi.restoreAllMocks());
+  beforeEach(() => vi.mocked(callClaude).mockReset());
+  beforeEach(() => vi.mocked(loadToolContext).mockImplementation(async () => fakeToolContext(calendarOn)));
+
+  const sentTools = () => vi.mocked(callClaude).mock.calls[0][0].tools!.map((tool) => tool.name);
+
+  it("doesn't offer the calendar tools or mention the calendar when it isn't connected", async () => {
+    claudeSays("Hi!");
+    await setup().send("hello");
+    expect(sentTools()).not.toContain("list_calendar_events");
+    expect(vi.mocked(callClaude).mock.calls[0][0].system).not.toContain("Google Calendar");
+  });
+
+  it("offers them, with a prompt line, when it is", async () => {
+    claudeSays("Hi!");
+    await setup(undefined, calendarOn).send("hello");
+    expect(sentTools()).toEqual(expect.arrayContaining(["list_calendar_events", "create_calendar_event", "update_calendar_event", "delete_calendar_event"]));
+    expect(vi.mocked(callClaude).mock.calls[0][0].system).toContain("separate from Rookpilot's own schedules");
+  });
+
+  it("refuses a calendar tool for someone who hasn't connected it", async () => {
+    vi.mocked(loadToolContext).mockImplementation(async () => fakeToolContext());
+    claudeCalls({ name: "list_calendar_events", input: {} });
+    claudeSays("You'll need to connect it.");
+    const out = await setup().send("what's on my calendar?");
+    expect(toolResults(out.messages)[0]).toMatchObject({ content: CALENDAR_NOT_CONNECTED, is_error: true });
+  });
+
+  it("tells Claude to ask for a reconnect when the token is gone mid-chat", async () => {
+    vi.mocked(loadToolContext).mockImplementation(async () => ({ ...fakeToolContext(calendarOn), googleToken: async () => null }));
+    claudeCalls({ name: "list_calendar_events", input: {} });
+    claudeSays("Please reconnect it.");
+    const out = await setup(undefined, calendarOn).send("what's on my calendar?");
+    expect(toolResults(out.messages)[0]).toMatchObject({ content: CALENDAR_NOT_CONNECTED, is_error: true });
+  });
+
+  it("always puts a delete on the card, named, even at the lowest level", async () => {
+    vi.spyOn(findTool("delete_calendar_event")!, "effects").mockResolvedValue('Deletes "Dentist" (Sat, Nov 21, 3:00 PM – 4:00 PM) from Google Calendar.');
+    vi.spyOn(findTool("delete_calendar_event")!, "record").mockResolvedValue("Dentist · Sat, Nov 21, 3:00 PM – 4:00 PM");
+    claudeCalls({ name: "delete_calendar_event", input: { event_id: "ev1" } });
+    const { send, pending } = setup("rarely", calendarOn);
+    await send("delete my dentist appointment");
+
+    expect(await pending()).toEqual([
+      {
+        toolCallId: "toolu_0",
+        tool: "delete_calendar_event",
+        kind: "delete",
+        input: { event_id: "ev1" },
+        effects: 'Deletes "Dentist" (Sat, Nov 21, 3:00 PM – 4:00 PM) from Google Calendar.',
+        record: "Dentist · Sat, Nov 21, 3:00 PM – 4:00 PM",
+      },
+    ]);
+  });
+
+  it("asks whether Claude guessed on calendar writes, and only on writes", () => {
+    for (const tool of CALENDAR_TOOLS) {
+      const required = (tool.definition.input_schema.required ?? []) as string[];
+      expect(required.includes("guessed"), tool.name).toBe(tool.kind === "write");
+      expect(tool.requires).toBe("calendar");
+    }
   });
 });
 
