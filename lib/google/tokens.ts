@@ -35,8 +35,9 @@ export async function getGoogleAccessToken(supabase: Client, userId: string, ser
 
   try {
     const refreshed = await refreshAccessToken(decryptToken(row.refresh_token_enc));
-    // The refresh answer lists what the grant covers now (the person may have removed a scope at Google).
-    const scopes = refreshed.scope ? parseScopes(refreshed.scope) : row.scopes;
+    // Use only scopes both sides still have: the person may have removed one at Google, or turned a
+    // service off in Settings (Google still holds that scope, but we stop using it).
+    const scopes = refreshed.scope ? row.scopes.filter((scope) => parseScopes(refreshed.scope).includes(scope)) : row.scopes;
     cache.set(userId, { token: refreshed.access_token, scopes, expiresAt: Date.now() + refreshed.expires_in * 1000 - EARLY_MS });
     return hasService(scopes, service) ? refreshed.access_token : null;
   } catch (err) {

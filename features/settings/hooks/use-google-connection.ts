@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import type { GoogleService } from "@/lib/google/scopes";
 import { createClient } from "@/lib/supabase/client";
 
-import type { GoogleConnection } from "../google-connection";
+import { SERVICE_SHORT_NAMES, withoutService, type GoogleConnection } from "../google-connection";
 
 type State = { loading: true } | { loading: false; connection: GoogleConnection | null };
 
-/** The person's Google connection (never the token), and a way to disconnect it. */
+/** The person's Google connection (never the token), and ways to turn it off. */
 export function useGoogleConnection() {
   const [state, setState] = useState<State>({ loading: true });
 
@@ -24,6 +25,8 @@ export function useGoogleConnection() {
     return { email: data.google_email, scopes: data.scopes, status: data.status === "expired" ? "expired" : "connected" } satisfies GoogleConnection;
   }, []);
 
+  const reload = useCallback(async () => setState({ loading: false, connection: await load() }), [load]);
+
   useEffect(() => {
     let cancelled = false;
     void load().then((connection) => {
@@ -34,16 +37,22 @@ export function useGoogleConnection() {
     };
   }, [load]);
 
+  /** Turns off one service right away; goes back if the server refuses. */
+  async function turnOff(service: GoogleService) {
+    setState((current) => (current.loading ? current : { loading: false, connection: withoutService(current.connection, service) }));
+    const response = await fetch(`/api/google/disconnect?service=${service}`, { method: "POST" }).catch(() => null);
+    if (response?.ok) toast.success(`${SERVICE_SHORT_NAMES[service]} turned off`);
+    else toast.error("Couldn't turn that off. Try again.");
+    await reload();
+  }
+
   /** Revokes the whole Google account at Google and forgets it. */
   async function disconnect() {
     const response = await fetch("/api/google/disconnect", { method: "POST" }).catch(() => null);
-    if (!response?.ok) {
-      toast.error("Couldn't disconnect Google. Try again.");
-      return;
-    }
-    toast.success("Google disconnected.");
-    setState({ loading: false, connection: await load() });
+    if (response?.ok) toast.success("Google disconnected");
+    else toast.error("Couldn't disconnect Google. Try again.");
+    await reload();
   }
 
-  return { ...state, disconnect };
+  return { ...state, turnOff, disconnect };
 }

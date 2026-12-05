@@ -36,10 +36,11 @@ export function decodeConnectState(raw: string | undefined): ConnectState | null
   }
 }
 
-/** Where to send the person back to, with ?google=connected or ?google=error added. */
-export function resultUrl(next: string, result: "connected" | "error", origin: string): URL {
+/** Where to send the person back to, with ?google=connected|error (and &service=, so the page can name it) added. */
+export function resultUrl(next: string, result: "connected" | "error", origin: string, service?: GoogleService): URL {
   const url = new URL(safeNextPath(next, DEFAULT_NEXT), origin);
   url.searchParams.set("google", result);
+  if (service) url.searchParams.set("service", service);
   return url;
 }
 

@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   const saved = decodeConnectState(request.cookies.get(CONNECT_COOKIE)?.value);
 
   const finish = (result: "connected" | "error") => {
-    const response = NextResponse.redirect(resultUrl(saved?.next ?? DEFAULT_NEXT, result, origin));
+    const response = NextResponse.redirect(resultUrl(saved?.next ?? DEFAULT_NEXT, result, origin, saved?.service));
     response.cookies.set(CONNECT_COOKIE, "", { path: "/api/google", maxAge: 0 });
     return response;
   };
