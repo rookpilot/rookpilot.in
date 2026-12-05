@@ -26,6 +26,7 @@ describe("resultUrl", () => {
   it("stays on this site and keeps the existing query", () => {
     expect(resultUrl("/app/settings?tab=account", "connected", "http://localhost:3000").href).toBe("http://localhost:3000/app/settings?tab=account&google=connected");
     expect(resultUrl("https://evil.example/x", "error", "http://localhost:3000").href).toBe("http://localhost:3000/app/settings?google=error");
+    expect(resultUrl("/app/settings", "connected", "http://localhost:3000", "gmail").href).toBe("http://localhost:3000/app/settings?google=connected&service=gmail");
   });
 });
 
