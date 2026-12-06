@@ -1,5 +1,5 @@
 import type { GoogleServices } from "../context";
-import { createCalendarEvent, deleteCalendarEvent, listCalendarEvents, updateCalendarEvent } from "./calendar";
+import { createCalendarEvent, deleteCalendarEvent, listCalendarEvents, listCalendarsTool, updateCalendarEvent } from "./calendar";
 import type { AgentTool } from "./define";
 import { createContact, deleteContact, listContacts, updateContact } from "./contacts";
 import { listHistory } from "./history";
@@ -44,7 +44,7 @@ export const TOOLS: AgentTool[] = [
 ];
 
 /** Google Calendar tools. Only offered when the person has connected Google Calendar. */
-export const CALENDAR_TOOLS: AgentTool[] = [listCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent];
+export const CALENDAR_TOOLS: AgentTool[] = [listCalendarsTool, listCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent];
 
 const ALL_TOOLS = [...TOOLS, ...CALENDAR_TOOLS];
 

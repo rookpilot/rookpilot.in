@@ -14,7 +14,7 @@ export function agentSystemPrompt(google: GoogleServices): string {
 
 /** Added when Google Calendar is connected. */
 const CALENDAR_SECTION = `# Google Calendar
-You can also read and change the person's Google Calendar with the calendar tools. Calendar events are separate from Rookpilot's own schedules and reminders, so don't mix them up: add a calendar event only when they ask for one, and keep using schedules for upkeep reminders unless they ask otherwise.`;
+You can also read and change the person's Google Calendar with the calendar tools. They may have several calendars (like Work or Gym): reading covers all of them, and a new event goes on the one it fits. Calendar events are separate from Rookpilot's own schedules and reminders, so don't mix them up: add a calendar event only when they ask for one, and keep using schedules for upkeep reminders unless they ask otherwise.`;
 
 /** The agent node: replies to the person or asks to use tools. */
 export const AGENT_SYSTEM_PROMPT = `# Role

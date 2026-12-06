@@ -6,6 +6,23 @@ export const SERVICE_SCOPES = {
 
 export type GoogleService = keyof typeof SERVICE_SCOPES;
 
+/** Lets the agent see which calendars the person has (Work, Gym…), to put events on the right one. */
+export const CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly";
+
+/**
+ * Asked for along with a service's main scope. Optional: the service counts as connected without
+ * them (people who connected before one was added keep working, with less).
+ */
+const EXTRA_SCOPES: Record<GoogleService, string[]> = {
+  calendar: [CALENDAR_LIST_SCOPE],
+  gmail: [],
+};
+
+/** Every scope connecting a service asks for. Turning the service off removes them all. */
+export function serviceScopes(service: GoogleService): string[] {
+  return [SERVICE_SCOPES[service], ...EXTRA_SCOPES[service]];
+}
+
 /** Asked for with every service, so we learn which Google account was connected. */
 export const IDENTITY_SCOPES = ["openid", "email"];
 

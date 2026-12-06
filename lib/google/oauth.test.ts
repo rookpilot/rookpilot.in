@@ -10,14 +10,14 @@ afterEach(() => {
 });
 
 describe("buildAuthUrl", () => {
-  it("asks for offline access to one service plus the email", () => {
+  it("asks for offline access to one service (with its calendar list scope) plus the email", () => {
     const url = new URL(buildAuthUrl({ service: "calendar", state: "abc", redirectUri: "http://localhost:3000/api/google/callback" }));
     expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
     expect(Object.fromEntries(url.searchParams)).toEqual({
       client_id: "client-123.apps.googleusercontent.com",
       redirect_uri: "http://localhost:3000/api/google/callback",
       response_type: "code",
-      scope: "openid email https://www.googleapis.com/auth/calendar.events",
+      scope: "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly",
       access_type: "offline",
       prompt: "consent",
       include_granted_scopes: "true",

@@ -14,10 +14,12 @@ export type Field = {
   label: string;
   /** What the card shows. */
   text: string;
-  /** How the person can change it on the card, if they can. Ids, lists and choices can't be edited here. */
-  edit?: "text" | "number" | "date";
-  /** The raw value, for the edit input. */
+  /** How the person can change it on the card, if they can. Ids, lists and choices can't be edited here, except choices the server sent (select). */
+  edit?: "text" | "number" | "date" | "select";
+  /** The raw value, for the edit input. For a select, the matching option's value. */
   value: unknown;
+  /** For a select: what to pick from. */
+  options?: { value: string; label: string }[];
 };
 
 export type ChangeView = { title: string; record?: string; fields: Field[] };
@@ -56,6 +58,7 @@ const LABELS: Record<string, string> = {
   contact_ids: "Helped by",
   active: "Active",
   all_day: "All day",
+  calendar_id: "Calendar",
   description: "Notes",
 };
 
@@ -122,6 +125,21 @@ export function describeChange(change: PendingChange, data: AppData | null): Cha
   return {
     title: typeof title === "function" ? title(change.input) : (title ?? change.tool),
     record,
-    fields: Object.entries(rest).map(([key, value]) => ({ key, label: label(key), text: show(key, value, data), edit: editAs(key, value), value })),
+    fields: Object.entries(rest).map(([key, value]) => choiceField(change, key, value) ?? { key, label: label(key), text: show(key, value, data), edit: editAs(key, value), value }),
+  };
+}
+
+/** A field picked from a list the server sent (like which calendar): shown by name, maybe switchable. */
+function choiceField(change: PendingChange, key: string, value: unknown): Field | undefined {
+  const choice = change.choices?.[key];
+  if (!choice) return undefined;
+  const option = choice.options.find((o) => o.value === value || o.aliases?.includes(String(value)));
+  return {
+    key,
+    label: label(key),
+    text: option?.label ?? String(value),
+    edit: choice.editable && option ? "select" : undefined,
+    value: option?.value ?? value,
+    options: choice.options.map(({ value, label }) => ({ value, label })),
   };
 }

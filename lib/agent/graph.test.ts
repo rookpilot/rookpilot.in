@@ -250,7 +250,7 @@ describe("Google Calendar", () => {
   it("offers them, with a prompt line, when it is", async () => {
     claudeSays("Hi!");
     await setup(undefined, calendarOn).send("hello");
-    expect(sentTools()).toEqual(expect.arrayContaining(["list_calendar_events", "create_calendar_event", "update_calendar_event", "delete_calendar_event"]));
+    expect(sentTools()).toEqual(expect.arrayContaining(["list_calendars", "list_calendar_events", "create_calendar_event", "update_calendar_event", "delete_calendar_event"]));
     expect(vi.mocked(callClaude).mock.calls[0][0].system).toContain("separate from Rookpilot's own schedules");
   });
 
@@ -273,7 +273,8 @@ describe("Google Calendar", () => {
   it("always puts a delete on the card, named, even at the lowest level", async () => {
     vi.spyOn(findTool("delete_calendar_event")!, "effects").mockResolvedValue('Deletes "Dentist" (Sat, Nov 21, 3:00 PM – 4:00 PM) from Google Calendar.');
     vi.spyOn(findTool("delete_calendar_event")!, "record").mockResolvedValue("Dentist · Sat, Nov 21, 3:00 PM – 4:00 PM");
-    claudeCalls({ name: "delete_calendar_event", input: { event_id: "ev1" } });
+    vi.spyOn(findTool("delete_calendar_event")!, "choices").mockResolvedValue({ calendar_id: { options: [{ value: "primary", label: "Pat" }], editable: false } });
+    claudeCalls({ name: "delete_calendar_event", input: { event_id: "ev1", calendar_id: "primary" } });
     const { send, pending } = setup("rarely", calendarOn);
     await send("delete my dentist appointment");
 
@@ -282,9 +283,10 @@ describe("Google Calendar", () => {
         toolCallId: "toolu_0",
         tool: "delete_calendar_event",
         kind: "delete",
-        input: { event_id: "ev1" },
+        input: { event_id: "ev1", calendar_id: "primary" },
         effects: 'Deletes "Dentist" (Sat, Nov 21, 3:00 PM – 4:00 PM) from Google Calendar.',
         record: "Dentist · Sat, Nov 21, 3:00 PM – 4:00 PM",
+        choices: { calendar_id: { options: [{ value: "primary", label: "Pat" }], editable: false } },
       },
     ]);
   });

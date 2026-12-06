@@ -1,5 +1,5 @@
 import { googleEnv } from "./env";
-import { IDENTITY_SCOPES, SERVICE_SCOPES, type GoogleService } from "./scopes";
+import { IDENTITY_SCOPES, serviceScopes, type GoogleService } from "./scopes";
 
 // Google's OAuth 2.0 web-server flow, with plain fetch.
 // https://developers.google.com/identity/protocols/oauth2/web-server
@@ -37,7 +37,7 @@ export function buildAuthUrl({ service, state, redirectUri }: { service: GoogleS
     client_id: googleEnv().clientId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: [...IDENTITY_SCOPES, SERVICE_SCOPES[service]].join(" "),
+    scope: [...IDENTITY_SCOPES, ...serviceScopes(service)].join(" "),
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",

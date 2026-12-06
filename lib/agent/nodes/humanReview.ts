@@ -4,6 +4,7 @@ import type { AgentContext } from "../context";
 import { pendingToolCalls, type AgentState, type Decision } from "../state";
 import { findTool } from "../tools";
 import { loadToolContext } from "../tools/context";
+import type { Choices } from "../tools/define";
 
 // human_review: the confirm card. Shows the person the change Claude wants to make, with its
 // fields, so they can confirm it, edit the fields, or cancel it. Not a Claude call.
@@ -27,6 +28,8 @@ export type PendingChange = {
   effects?: string;
   /** The record's name, for records the app doesn't have (like a Google Calendar event). */
   record?: string;
+  /** Fields picked from a list the app doesn't have, like which calendar. Shown as names, some switchable. */
+  choices?: Choices;
 };
 
 export type Decisions = Record<string, Decision>;
@@ -58,7 +61,10 @@ export const humanReviewNode: GraphNode<typeof AgentState, Partial<AgentContext>
  * (like calendar events), so the card can say so.
  */
 async function addEffects(changes: PendingChange[], context: Partial<AgentContext> | undefined) {
-  const described = changes.filter((change) => findTool(change.tool)?.effects || findTool(change.tool)?.record);
+  const described = changes.filter((change) => {
+    const tool = findTool(change.tool);
+    return tool?.effects || tool?.record || tool?.choices;
+  });
   if (described.length === 0) return;
   const toolContext = await loadToolContext(context);
   await Promise.all(
@@ -66,9 +72,10 @@ async function addEffects(changes: PendingChange[], context: Partial<AgentContex
       const tool = findTool(change.tool)!;
       try {
         const input = tool.parse(change.input);
-        const [effects, record] = await Promise.all([tool.effects?.(input, toolContext), tool.record?.(input, toolContext)]);
+        const [effects, record, choices] = await Promise.all([tool.effects?.(input, toolContext), tool.record?.(input, toolContext), tool.choices?.(input, toolContext)]);
         if (effects) change.effects = effects;
         if (record) change.record = record;
+        if (choices && Object.keys(choices).length > 0) change.choices = choices;
       } catch {
         // Bad input: the tools node sends the error back to Claude, so the card just shows the change.
       }
