@@ -56,6 +56,8 @@ function words(step: Step, data: AppData | null): Words {
       const what = quoted(input.name, `a ${step.tool.slice("create_".length)}`);
       return [`Adding ${what}`, `Added ${what}`, `Couldn't add ${what}`];
     }
+    case "list_calendars":
+      return ["Checking your calendars", "Checked your calendars", "Couldn't check your calendars"];
     case "list_calendar_events":
       return ["Checking your Google Calendar", "Checked your Google Calendar", "Couldn't check your Google Calendar"];
     case "create_calendar_event": {

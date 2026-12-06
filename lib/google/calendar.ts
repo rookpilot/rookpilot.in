@@ -1,7 +1,24 @@
 // A small Google Calendar API v3 client for the agent's calendar tools, with plain fetch.
-// Always the person's primary calendar. https://developers.google.com/workspace/calendar/api/v3/reference/events
+// Every events call takes a calendar id; "primary" is the person's main calendar.
+// https://developers.google.com/workspace/calendar/api/v3/reference/events
 
-const EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const API = "https://www.googleapis.com/calendar/v3";
+const eventsUrl = (calendarId: string) => `${API}/calendars/${encodeURIComponent(calendarId)}/events`;
+
+/** One of the person's calendars. */
+export type Calendar = {
+  id: string;
+  /** Their own name for it if they set one, else the calendar's. */
+  name: string;
+  primary: boolean;
+  /** They can add and change events on it. */
+  writable: boolean;
+  /** Shown in their Google Calendar (ticked in the side list). */
+  selected: boolean;
+  timeZone?: string;
+};
+
+type GoogleCalendarListEntry = { id: string; summary?: string; summaryOverride?: string; primary?: boolean; accessRole?: string; selected?: boolean; timeZone?: string };
 
 /** A plain-words error from Google Calendar. The message is written for Claude to pass on. */
 export class GoogleCalendarError extends Error {
@@ -40,7 +57,7 @@ async function request<T>(token: string, url: string, init: RequestInit = {}): P
   });
   if (response.ok) return (response.status === 204 ? undefined : await response.json()) as T;
   if (response.status === 401) throw new GoogleCalendarError(401, "Google Calendar didn't accept Rookpilot's access. Ask them to reconnect it in Settings.");
-  if (response.status === 403) throw new GoogleCalendarError(403, "Google Calendar didn't allow that. Rookpilot can only change events on their own calendar.");
+  if (response.status === 403) throw new GoogleCalendarError(403, "Google Calendar didn't allow that. Rookpilot can only change events on calendars they can edit.");
   if (response.status === 404 || response.status === 410) throw new GoogleCalendarError(response.status, "That event wasn't found in Google Calendar. List the events again to get its id.");
   const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
   throw new GoogleCalendarError(response.status, `Google Calendar couldn't do that${body?.error?.message ? `: ${body.error.message}` : "."}`);
@@ -50,13 +67,36 @@ async function request<T>(token: string, url: string, init: RequestInit = {}): P
  * The calendar's own time zone. Read from an event list, which the calendar.events scope allows
  * (calendars.get needs a broader scope than we ask for).
  */
-export async function getCalendarTimeZone(token: string): Promise<string> {
-  const data = await request<{ timeZone?: string }>(token, `${EVENTS_URL}?maxResults=1`);
+export async function getCalendarTimeZone(token: string, calendarId = "primary"): Promise<string> {
+  const data = await request<{ timeZone?: string }>(token, `${eventsUrl(calendarId)}?maxResults=1`);
   return data.timeZone ?? "UTC";
 }
 
+/**
+ * The person's calendars, main one first. Null if Rookpilot doesn't have the calendar list scope
+ * (people who connected Calendar before it was asked for).
+ */
+export async function listCalendars(token: string): Promise<Calendar[] | null> {
+  try {
+    const data = await request<{ items?: GoogleCalendarListEntry[] }>(token, `${API}/users/me/calendarList?minAccessRole=reader`);
+    return (data.items ?? [])
+      .map((entry) => ({
+        id: entry.id,
+        name: entry.summaryOverride || entry.summary || entry.id,
+        primary: entry.primary === true,
+        writable: entry.accessRole === "owner" || entry.accessRole === "writer",
+        selected: entry.selected === true || entry.primary === true,
+        ...(entry.timeZone && { timeZone: entry.timeZone }),
+      }))
+      .sort((a, b) => Number(b.primary) - Number(a.primary));
+  } catch (error) {
+    if (error instanceof GoogleCalendarError && error.status === 403) return null;
+    throw error;
+  }
+}
+
 /** Events that overlap [timeMin, timeMax), soonest first, recurring events expanded. */
-export async function listEvents(token: string, options: { timeMin: string; timeMax: string; query?: string; max: number }): Promise<{ events: CalendarEvent[]; timeZone: string; more: boolean }> {
+export async function listEvents(token: string, options: { timeMin: string; timeMax: string; query?: string; max: number; calendarId?: string }): Promise<{ events: CalendarEvent[]; timeZone: string; more: boolean }> {
   const params = new URLSearchParams({
     timeMin: options.timeMin,
     timeMax: options.timeMax,
@@ -65,31 +105,31 @@ export async function listEvents(token: string, options: { timeMin: string; time
     maxResults: String(options.max),
   });
   if (options.query) params.set("q", options.query);
-  const data = await request<{ items?: GoogleEvent[]; timeZone?: string; nextPageToken?: string }>(token, `${EVENTS_URL}?${params}`);
+  const data = await request<{ items?: GoogleEvent[]; timeZone?: string; nextPageToken?: string }>(token, `${eventsUrl(options.calendarId ?? "primary")}?${params}`);
   return { events: (data.items ?? []).map(toCalendarEvent), timeZone: data.timeZone ?? "UTC", more: Boolean(data.nextPageToken) };
 }
 
-export async function getEvent(token: string, id: string): Promise<CalendarEvent> {
-  return toCalendarEvent(await request<GoogleEvent>(token, `${EVENTS_URL}/${encodeURIComponent(id)}`));
+export async function getEvent(token: string, calendarId: string, id: string): Promise<CalendarEvent> {
+  return toCalendarEvent(await request<GoogleEvent>(token, `${eventsUrl(calendarId)}/${encodeURIComponent(id)}`));
 }
 
 /** Never emails anyone (sendUpdates=none). */
-export async function createEvent(token: string, fields: EventFields & { title: string; start: string; end: string }, timeZone: string): Promise<CalendarEvent> {
-  const event = await request<GoogleEvent>(token, `${EVENTS_URL}?sendUpdates=none`, { method: "POST", body: JSON.stringify(toGoogleBody(fields, timeZone)) });
+export async function createEvent(token: string, calendarId: string, fields: EventFields & { title: string; start: string; end: string }, timeZone: string): Promise<CalendarEvent> {
+  const event = await request<GoogleEvent>(token, `${eventsUrl(calendarId)}?sendUpdates=none`, { method: "POST", body: JSON.stringify(toGoogleBody(fields, timeZone)) });
   return toCalendarEvent(event);
 }
 
 /** Changes only the given fields (PATCH). Never emails anyone. */
-export async function updateEvent(token: string, id: string, fields: EventFields, timeZone: string): Promise<CalendarEvent> {
-  const event = await request<GoogleEvent>(token, `${EVENTS_URL}/${encodeURIComponent(id)}?sendUpdates=none`, {
+export async function updateEvent(token: string, calendarId: string, id: string, fields: EventFields, timeZone: string): Promise<CalendarEvent> {
+  const event = await request<GoogleEvent>(token, `${eventsUrl(calendarId)}/${encodeURIComponent(id)}?sendUpdates=none`, {
     method: "PATCH",
     body: JSON.stringify(toGoogleBody(fields, timeZone)),
   });
   return toCalendarEvent(event);
 }
 
-export async function deleteEvent(token: string, id: string): Promise<void> {
-  await request<void>(token, `${EVENTS_URL}/${encodeURIComponent(id)}?sendUpdates=none`, { method: "DELETE" });
+export async function deleteEvent(token: string, calendarId: string, id: string): Promise<void> {
+  await request<void>(token, `${eventsUrl(calendarId)}/${encodeURIComponent(id)}?sendUpdates=none`, { method: "DELETE" });
 }
 
 // Times

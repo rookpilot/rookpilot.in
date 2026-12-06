@@ -1,6 +1,6 @@
 import { decryptToken } from "@/lib/google/crypto";
 import { revokeToken } from "@/lib/google/oauth";
-import { SERVICE_SCOPES, isGoogleService, servicesFor } from "@/lib/google/scopes";
+import { isGoogleService, serviceScopes, servicesFor } from "@/lib/google/scopes";
 import { forgetGoogleAccessToken } from "@/lib/google/tokens";
 import { createClient } from "@/lib/supabase/server";
 
@@ -30,7 +30,8 @@ export async function POST(request: Request) {
   if (!row) return Response.json({ ok: true, disconnected: true });
 
   if (service) {
-    const scopes = row.scopes.filter((scope) => scope !== SERVICE_SCOPES[service]);
+    const removed = serviceScopes(service);
+    const scopes = row.scopes.filter((scope) => !removed.includes(scope));
     if (servicesFor(scopes).length > 0) {
       const { error: updateError } = await supabase
         .from("google_connections")

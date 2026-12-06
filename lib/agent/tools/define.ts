@@ -40,9 +40,17 @@ export type AgentTool = {
   effects?: (input: unknown, context: ToolContext) => Effect;
   /** For records outside the app (like calendar events): the record's name for the confirm card. */
   record?: (input: unknown, context: ToolContext) => Promise<string | undefined>;
+  /** Fields whose value is one of a list the app doesn't have (like the person's calendars), for the confirm card. */
+  choices?: (input: unknown, context: ToolContext) => Promise<Choices>;
   /** Only offered to Claude when this Google app is connected. */
   requires?: GoogleService;
 };
+
+/** One option for a field on the confirm card. `aliases` are other values that mean this option. */
+export type Choice = { value: string; label: string; aliases?: string[] };
+
+/** Per field: its options, and whether the person can switch it on the card. */
+export type Choices = Record<string, { options: Choice[]; editable: boolean }>;
 
 type Effect = string | undefined | Promise<string | undefined>;
 
@@ -68,9 +76,10 @@ export function defineTool<Input extends z.ZodObject>(options: {
   run: (input: z.infer<Input>, context: ToolContext) => Promise<unknown>;
   effects?: (input: z.infer<Input>, context: ToolContext) => Effect;
   record?: (input: z.infer<Input>, context: ToolContext) => Promise<string | undefined>;
+  choices?: (input: z.infer<Input>, context: ToolContext) => Promise<Choices>;
   requires?: GoogleService;
 }): AgentTool {
-  const { name, kind, description, input, run, effects, record, requires } = options;
+  const { name, kind, description, input, run, effects, record, choices, requires } = options;
   const schema = kind === "write" ? input.extend({ guessed }) : input;
   const change = options.change ?? (name.startsWith("create_") ? "new" : "edit");
 
@@ -93,6 +102,7 @@ export function defineTool<Input extends z.ZodObject>(options: {
     run: (args, context) => run(args as z.infer<Input>, context),
     ...(effects && { effects: (args: unknown, context: ToolContext) => effects(args as z.infer<Input>, context) }),
     ...(record && { record: (args: unknown, context: ToolContext) => record(args as z.infer<Input>, context) }),
+    ...(choices && { choices: (args: unknown, context: ToolContext) => choices(args as z.infer<Input>, context) }),
     ...(requires && { requires }),
   };
 }

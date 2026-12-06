@@ -144,7 +144,20 @@ function Row({ field, editing, value, onChange }: { field: Field; editing: boole
         <label htmlFor={editing && field.edit ? id : undefined}>{field.label}</label>
       </dt>
       <dd className="min-w-0 break-words">
-        {editing && field.edit ? (
+        {editing && field.edit === "select" ? (
+          <select
+            id={id}
+            className="h-7 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+            value={value ?? String(field.value)}
+            onChange={(e) => onChange(e.target.value)}
+          >
+            {field.options?.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        ) : editing && field.edit ? (
           <Input
             id={id}
             type={field.edit}

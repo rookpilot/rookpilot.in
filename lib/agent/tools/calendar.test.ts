@@ -1,27 +1,54 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CALENDAR_NOT_CONNECTED } from "./calendar";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CALENDAR_NOT_CONNECTED, ONLY_MAIN_CALENDAR } from "./calendar";
 import { fakeToolContext } from "./fakeContext";
 import { findTool } from "./index";
 
 // The calendar tools against a fake Google Calendar (fetch is mocked). The fake context's
 // today is 2026-11-20 and its token is "token-calendar".
 
-const EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const API = "https://www.googleapis.com/calendar/v3";
 const ZONE = "America/Los_Angeles";
+const PRIMARY = "pat@example.com";
+const GYM = "gym123@group.calendar.google.com";
+const HOLIDAYS = "en.usa#holiday@group.v.calendar.google.com";
+const events = (calendarId: string) => `${API}/calendars/${encodeURIComponent(calendarId)}/events`;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-/** Answers the time zone lookup (maxResults=1), then each queued answer in order. */
-function fakeGoogle(...answers: Response[]) {
-  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => (url === `${EVENTS}?maxResults=1` ? json({ timeZone: ZONE, items: [] }) : (answers.shift() ?? json({}))));
+const CALENDARS = [
+  { id: GYM, summary: "Gym", summaryOverride: "Pat - Gym", accessRole: "owner", selected: true, timeZone: ZONE },
+  { id: PRIMARY, summary: PRIMARY, primary: true, accessRole: "owner", selected: true, timeZone: ZONE },
+  { id: HOLIDAYS, summary: "Holidays", accessRole: "reader", selected: true, timeZone: ZONE },
+  { id: "hidden@group.calendar.google.com", summary: "Old", accessRole: "owner", selected: false, timeZone: ZONE },
+];
+
+type Route = (url: URL, init: RequestInit) => Response | undefined;
+
+/**
+ * A fake Google Calendar. `calendarList` is the list answer (or a 403 if the scope is missing),
+ * `routes` answer everything else; unanswered requests get an empty event list.
+ */
+function fakeGoogle({ calendarList = json({ items: CALENDARS }), routes = [] as Route[] } = {}) {
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (raw, init = {}) => {
+    const url = new URL(raw);
+    if (url.pathname.endsWith("/users/me/calendarList")) return calendarList.clone();
+    for (const route of routes) {
+      const answer = route(url, init);
+      if (answer) return answer;
+    }
+    return json({ timeZone: ZONE, items: [] });
+  });
   vi.stubGlobal("fetch", fetchMock);
-  /** The calls other than the time zone lookup. */
+  /** Requests other than the calendar list and time zone lookups. */
   const calls = () =>
     fetchMock.mock.calls
-      .filter(([url]) => url !== `${EVENTS}?maxResults=1`)
-      .map(([url, init]) => ({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(init.body as string) : undefined, init: init ?? {} }));
+      .map(([raw, init]) => ({ url: new URL(raw), method: init?.method ?? "GET", body: init?.body ? JSON.parse(init.body as string) : undefined, init: init ?? {} }))
+      .filter(({ url }) => !url.pathname.endsWith("/calendarList") && url.searchParams.get("maxResults") !== "1");
   return { fetchMock, calls };
 }
+
+const on = (calendarId: string, answer: () => Response, method = "GET"): Route => (url, init) =>
+  url.pathname.startsWith(new URL(events(calendarId)).pathname) && (init.method ?? "GET") === method && url.searchParams.get("maxResults") !== "1" ? answer() : undefined;
 
 async function call(name: string, input: Record<string, unknown>, ctx = fakeToolContext({ calendar: true })) {
   const tool = findTool(name)!;
@@ -36,18 +63,39 @@ const dentist = {
   location: "Main St",
   htmlLink: "https://calendar.google.com/event?eid=ev1",
 };
-const holiday = { id: "ev2", summary: "Thanksgiving", start: { date: "2026-11-26" }, end: { date: "2026-11-27" } };
+const spin = { id: "ev3", summary: "Spin class", start: { dateTime: "2026-11-21T07:00:00-08:00" }, end: { dateTime: "2026-11-21T08:00:00-08:00" } };
+const thanksgiving = { id: "ev2", summary: "Thanksgiving", start: { date: "2026-11-26" }, end: { date: "2026-11-27" } };
 
-beforeEach(() => vi.unstubAllGlobals());
 afterEach(() => vi.unstubAllGlobals());
 
+describe("list_calendars", () => {
+  it("lists the calendars they can add to, main first, without view-only ones", async () => {
+    fakeGoogle();
+    expect(await call("list_calendars", {})).toEqual({
+      calendars: [
+        { id: "primary", name: PRIMARY, main: true },
+        { id: GYM, name: "Pat - Gym" },
+        { id: "hidden@group.calendar.google.com", name: "Old" },
+      ],
+    });
+  });
+
+  it("falls back to the main calendar when the calendar list scope is missing", async () => {
+    fakeGoogle({ calendarList: json({ error: { message: "Insufficient Permission" } }, 403) });
+    expect(await call("list_calendars", {})).toEqual({ calendars: [{ id: "primary", name: "Main calendar", main: true }], note: ONLY_MAIN_CALENDAR });
+  });
+});
+
 describe("list_calendar_events", () => {
-  it("looks at the next 7 days by default, in the calendar's time zone, and maps events", async () => {
-    const google = fakeGoogle(json({ timeZone: ZONE, items: [dentist, holiday] }));
+  it("reads every shown calendar for the next 7 days, merged and tagged with its calendar", async () => {
+    const google = fakeGoogle({
+      routes: [on(PRIMARY, () => json({ items: [dentist] })), on(GYM, () => json({ items: [spin] })), on(HOLIDAYS, () => json({ items: [thanksgiving] }))],
+    });
     const output = await call("list_calendar_events", {});
 
-    const url = new URL(google.calls()[0].url);
-    expect(Object.fromEntries(url.searchParams)).toEqual({
+    const listed = google.calls().map(({ url }) => decodeURIComponent(url.pathname.split("/calendars/")[1]));
+    expect(listed.sort()).toEqual([`${GYM}/events`, `${HOLIDAYS}/events`, `${PRIMARY}/events`].sort());
+    expect(Object.fromEntries(google.calls()[0].url.searchParams)).toEqual({
       timeMin: "2026-11-20T00:00:00-08:00",
       timeMax: "2026-11-27T00:00:00-08:00",
       singleEvents: "true",
@@ -58,86 +106,126 @@ describe("list_calendar_events", () => {
     expect(output).toEqual({
       time_zone: ZONE,
       events: [
-        { id: "ev1", title: "Dentist", start: "2026-11-21T15:00:00-08:00", end: "2026-11-21T16:00:00-08:00", all_day: false, location: "Main St", link: dentist.htmlLink },
+        { id: "ev3", title: "Spin class", start: spin.start.dateTime, end: spin.end.dateTime, all_day: false, calendar_id: GYM, calendar: "Pat - Gym" },
+        { id: "ev1", title: "Dentist", start: dentist.start.dateTime, end: dentist.end.dateTime, all_day: false, location: "Main St", link: dentist.htmlLink, calendar_id: "primary", calendar: PRIMARY },
         // All-day: end is the last day, not Google's day after.
-        { id: "ev2", title: "Thanksgiving", start: "2026-11-26", end: "2026-11-26", all_day: true },
+        { id: "ev2", title: "Thanksgiving", start: "2026-11-26", end: "2026-11-26", all_day: true, calendar_id: HOLIDAYS, calendar: "Holidays" },
       ],
     });
   });
 
-  it("includes the whole end date, searches, and says when there are more", async () => {
-    const google = fakeGoogle(json({ items: [], nextPageToken: "more" }));
-    const output = await call("list_calendar_events", { start: "2026-12-01", end: "2026-12-07", query: "plumber" });
+  it("can look at one calendar, includes the whole end date, searches, and says when there are more", async () => {
+    const google = fakeGoogle({ routes: [on(GYM, () => json({ items: [], nextPageToken: "more" }))] });
+    const output = await call("list_calendar_events", { start: "2026-12-01", end: "2026-12-07", query: "spin", calendar_id: GYM });
 
-    const params = new URL(google.calls()[0].url).searchParams;
+    expect(google.calls()).toHaveLength(1);
+    const params = google.calls()[0].url.searchParams;
     expect(params.get("timeMin")).toBe("2026-12-01T00:00:00-08:00");
     expect(params.get("timeMax")).toBe("2026-12-08T00:00:00-08:00");
-    expect(params.get("q")).toBe("plumber");
+    expect(params.get("q")).toBe("spin");
     expect(output.note).toMatch(/first 50/);
   });
 
   it("uses the right offset across a DST change", async () => {
-    const google = fakeGoogle(json({ items: [] }));
-    await call("list_calendar_events", { start: "2026-07-01", end: "2026-07-01" });
-    expect(new URL(google.calls()[0].url).searchParams.get("timeMin")).toBe("2026-07-01T00:00:00-07:00");
+    const google = fakeGoogle();
+    await call("list_calendar_events", { start: "2026-07-01", end: "2026-07-01", calendar_id: "primary" });
+    expect(google.calls()[0].url.searchParams.get("timeMin")).toBe("2026-07-01T00:00:00-07:00");
+  });
+
+  it("still lists the other calendars when one fails", async () => {
+    fakeGoogle({ routes: [on(GYM, () => json({}, 404)), on(PRIMARY, () => json({ items: [dentist] }))] });
+    const output = await call("list_calendar_events", {});
+    expect((output.events as { id: string }[]).map((e) => e.id)).toEqual(["ev1"]);
+    expect(output.note).toBe("Couldn't read Pat - Gym.");
+  });
+
+  it("reads only the main calendar, and says so, without the calendar list scope", async () => {
+    const google = fakeGoogle({ calendarList: json({}, 403), routes: [on("primary", () => json({ items: [dentist] }))] });
+    const output = await call("list_calendar_events", {});
+    expect(google.calls().map(({ url }) => url.pathname)).toEqual(["/calendar/v3/calendars/primary/events"]);
+    expect(output.note).toBe(ONLY_MAIN_CALENDAR);
   });
 });
 
 describe("create_calendar_event", () => {
-  it("creates a timed event in the calendar's time zone and never emails anyone", async () => {
-    const google = fakeGoogle(json(dentist));
-    const output = await call("create_calendar_event", { title: "Dentist", start: "2026-11-21T15:00", end: "2026-11-21T16:00", location: "Main St", guessed: false });
+  it("adds a timed event to the chosen calendar in its time zone, and never emails anyone", async () => {
+    const google = fakeGoogle({ routes: [on(GYM, () => json(spin), "POST")] });
+    const output = await call("create_calendar_event", { calendar_id: GYM, title: "Spin class", start: "2026-11-21T07:00", end: "2026-11-21T08:00", guessed: false });
 
     const [request] = google.calls();
     expect(request.method).toBe("POST");
-    expect(request.url).toBe(`${EVENTS}?sendUpdates=none`);
+    expect(request.url.href).toBe(`${events(GYM)}?sendUpdates=none`);
     expect(request.body).toEqual({
-      summary: "Dentist",
-      location: "Main St",
-      start: { dateTime: "2026-11-21T15:00", timeZone: ZONE, date: null },
-      end: { dateTime: "2026-11-21T16:00", timeZone: ZONE, date: null },
+      summary: "Spin class",
+      start: { dateTime: "2026-11-21T07:00", timeZone: ZONE, date: null },
+      end: { dateTime: "2026-11-21T08:00", timeZone: ZONE, date: null },
     });
-    expect(output).toMatchObject({ id: "ev1", title: "Dentist", all_day: false });
+    expect(output).toMatchObject({ id: "ev3", calendar_id: GYM, calendar: "Pat - Gym" });
   });
 
-  it("creates an all-day event with Google's exclusive end date", async () => {
-    const google = fakeGoogle(json(holiday));
-    await call("create_calendar_event", { title: "Thanksgiving", start: "2026-11-26", end: "2026-11-26", guessed: false });
+  it("adds an all-day event with Google's exclusive end date", async () => {
+    const google = fakeGoogle({ routes: [on("primary", () => json(thanksgiving), "POST")] });
+    const output = await call("create_calendar_event", { calendar_id: "primary", title: "Thanksgiving", start: "2026-11-26", end: "2026-11-26", guessed: false });
     expect(google.calls()[0].body).toMatchObject({ start: { date: "2026-11-26", dateTime: null }, end: { date: "2026-11-27", dateTime: null } });
+    expect(output).toMatchObject({ calendar_id: "primary", calendar: PRIMARY });
+  });
+
+  it("refuses a view-only calendar", async () => {
+    fakeGoogle();
+    await expect(call("create_calendar_event", { calendar_id: HOLIDAYS, title: "x", start: "2026-11-26", end: "2026-11-26", guessed: false })).rejects.toThrow('"Holidays" is view-only');
+  });
+
+  it("lets the person switch calendars on the card, with names", async () => {
+    fakeGoogle();
+    const tool = findTool("create_calendar_event")!;
+    const input = tool.parse({ calendar_id: GYM, title: "Spin", start: "2026-11-21T07:00", end: "2026-11-21T08:00", guessed: true });
+    expect(await tool.choices!(input, fakeToolContext({ calendar: true }))).toEqual({
+      calendar_id: {
+        editable: true,
+        options: [
+          { value: "primary", label: PRIMARY, aliases: [PRIMARY] },
+          { value: GYM, label: "Pat - Gym" },
+          { value: "hidden@group.calendar.google.com", label: "Old" },
+        ],
+      },
+    });
   });
 });
 
 describe("update_calendar_event", () => {
-  it("patches only the fields given", async () => {
-    const google = fakeGoogle(json({ ...dentist, summary: "Dentist (moved)" }));
-    const output = await call("update_calendar_event", { event_id: "ev1", title: "Dentist (moved)", guessed: false });
+  it("patches only the fields given, on the event's own calendar", async () => {
+    const google = fakeGoogle({ routes: [on(GYM, () => json({ ...spin, summary: "Spin (moved)" }), "PATCH")] });
+    const output = await call("update_calendar_event", { event_id: "ev3", calendar_id: GYM, title: "Spin (moved)", guessed: false });
 
     const [request] = google.calls();
     expect(request.method).toBe("PATCH");
-    expect(request.url).toBe(`${EVENTS}/ev1?sendUpdates=none`);
-    expect(request.body).toEqual({ summary: "Dentist (moved)" });
-    expect(output.title).toBe("Dentist (moved)");
+    expect(request.url.href).toBe(`${events(GYM)}/ev3?sendUpdates=none`);
+    expect(request.body).toEqual({ summary: "Spin (moved)" });
+    expect(output).toMatchObject({ title: "Spin (moved)", calendar: "Pat - Gym" });
   });
 
   it("turns Google's 404 into a plain error", async () => {
-    fakeGoogle(json({ error: { message: "Not Found" } }, 404));
-    await expect(call("update_calendar_event", { event_id: "gone", title: "x", guessed: false })).rejects.toThrow("That event wasn't found in Google Calendar");
+    fakeGoogle({ routes: [on("primary", () => json({ error: { message: "Not Found" } }, 404), "PATCH")] });
+    await expect(call("update_calendar_event", { event_id: "gone", calendar_id: "primary", title: "x", guessed: false })).rejects.toThrow("That event wasn't found in Google Calendar");
   });
 });
 
 describe("delete_calendar_event", () => {
-  it("deletes the event without emailing anyone", async () => {
-    const google = fakeGoogle(new Response(null, { status: 204 }));
-    expect(await call("delete_calendar_event", { event_id: "ev1" })).toEqual({ deleted: "ev1" });
-    expect(google.calls()[0]).toMatchObject({ method: "DELETE", url: `${EVENTS}/ev1?sendUpdates=none` });
+  it("deletes the event from its calendar without emailing anyone", async () => {
+    const google = fakeGoogle({ routes: [on(GYM, () => new Response(null, { status: 204 }), "DELETE")] });
+    expect(await call("delete_calendar_event", { event_id: "ev3", calendar_id: GYM })).toEqual({ deleted: "ev3" });
+    expect(google.calls()[0]).toMatchObject({ method: "DELETE" });
+    expect(google.calls()[0].url.href).toBe(`${events(GYM)}/ev3?sendUpdates=none`);
   });
 
-  it("names the event and its time on the card", async () => {
-    fakeGoogle(json(dentist), json(dentist));
+  it("names the event, its time and its calendar on the card", async () => {
+    fakeGoogle({ routes: [on(GYM, () => json(spin))] });
     const tool = findTool("delete_calendar_event")!;
     const ctx = fakeToolContext({ calendar: true });
-    expect(await tool.effects!(tool.parse({ event_id: "ev1" }), ctx)).toBe('Deletes "Dentist" (Sat, Nov 21, 3:00 PM – 4:00 PM) from Google Calendar.');
-    expect(await tool.record!(tool.parse({ event_id: "ev1" }), ctx)).toBe("Dentist · Sat, Nov 21, 3:00 PM – 4:00 PM");
+    const input = tool.parse({ event_id: "ev3", calendar_id: GYM });
+    expect(await tool.effects!(input, ctx)).toBe('Deletes "Spin class" (Sat, Nov 21, 7:00 AM – 8:00 AM) from Pat - Gym.');
+    expect(await tool.record!(input, ctx)).toBe("Spin class · Sat, Nov 21, 7:00 AM – 8:00 AM");
+    expect((await tool.choices!(input, ctx)).calendar_id.editable).toBe(false);
   });
 
   it("is always a delete, so it always gets the card", () => {

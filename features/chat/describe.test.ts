@@ -59,4 +59,29 @@ describe("describeChange", () => {
     ]);
     expect(describeChange(change("delete_calendar_event", { event_id: "ev1" }, "delete"), fakeData())).toMatchObject({ title: "Delete calendar event", record: "Calendar event", fields: [] });
   });
+
+  it("shows the calendar by name, switchable on new events", () => {
+    const options = [
+      { value: "primary", label: "Pat", aliases: ["pat@example.com"] },
+      { value: "gym", label: "Pat - Gym" },
+    ];
+    const create = describeChange(
+      { ...change("create_calendar_event", { calendar_id: "pat@example.com", title: "Spin", start: "2026-11-21T07:00", end: "2026-11-21T08:00" }), choices: { calendar_id: { options, editable: true } } },
+      fakeData(),
+    );
+    expect(create.fields[0]).toEqual({
+      key: "calendar_id",
+      label: "Calendar",
+      text: "Pat",
+      edit: "select",
+      value: "primary",
+      options: [
+        { value: "primary", label: "Pat" },
+        { value: "gym", label: "Pat - Gym" },
+      ],
+    });
+
+    const remove = describeChange({ ...change("delete_calendar_event", { event_id: "e", calendar_id: "gym" }, "delete"), choices: { calendar_id: { options, editable: false } } }, fakeData());
+    expect(remove.fields).toMatchObject([{ label: "Calendar", text: "Pat - Gym", edit: undefined }]);
+  });
 });

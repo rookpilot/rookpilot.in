@@ -1,4 +1,4 @@
-import { hasService, isGoogleService, SERVICE_SCOPES, type GoogleService } from "@/lib/google/scopes";
+import { hasService, isGoogleService, SERVICE_SCOPES, serviceScopes, type GoogleService } from "@/lib/google/scopes";
 
 /** What Settings knows about the Google connection. Never includes the token. */
 export interface GoogleConnection {
@@ -27,7 +27,8 @@ export function showAccountRow(connection: GoogleConnection | null): boolean {
 /** The connection after turning one service off in Settings, or null if none are left. */
 export function withoutService(connection: GoogleConnection | null, service: GoogleService): GoogleConnection | null {
   if (!connection) return null;
-  const scopes = connection.scopes.filter((scope) => scope !== SERVICE_SCOPES[service]);
+  const removed = serviceScopes(service);
+  const scopes = connection.scopes.filter((scope) => !removed.includes(scope));
   return (Object.keys(SERVICE_SCOPES) as GoogleService[]).some((s) => hasService(scopes, s)) ? { ...connection, scopes } : null;
 }
 

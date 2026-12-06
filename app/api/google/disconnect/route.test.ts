@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 
 import { encryptToken } from "@/lib/google/crypto";
-import { SERVICE_SCOPES } from "@/lib/google/scopes";
+import { CALENDAR_LIST_SCOPE, SERVICE_SCOPES } from "@/lib/google/scopes";
 import { jsonResponse, stubGoogleEnv } from "@/lib/google/testEnv";
 import { createClient } from "@/lib/supabase/server";
 
@@ -58,6 +58,12 @@ describe("POST /api/google/disconnect", () => {
     expect(db.updates).toEqual([expect.objectContaining({ scopes: ["openid", "email", SERVICE_SCOPES.calendar] })]);
     expect(db.wasDeleted()).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("removes a service's extra scopes with it", async () => {
+    const db = fakeSupabase([...both, CALENDAR_LIST_SCOPE]);
+    await disconnect("?service=calendar");
+    expect(db.updates).toEqual([expect.objectContaining({ scopes: ["openid", "email", SERVICE_SCOPES.gmail] })]);
   });
 
   it("revokes and deletes when the last service is turned off", async () => {
