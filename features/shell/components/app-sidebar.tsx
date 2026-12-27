@@ -27,8 +27,19 @@ export function AppSidebar({ collapsed = false, onToggleCollapsed, onNavigate }:
 
   return (
     <div className={cn("flex h-full flex-col gap-4 py-4", collapsed ? "px-2.5" : "px-3")}>
+      {/* The sidebar toggle always sits at the top: next to the logo when open, in its place when collapsed. */}
       <div className={cn("flex h-8 items-center gap-2", collapsed ? "justify-center" : "justify-between pl-1.5")}>
-        {collapsed ? <LogoMark href="/app" /> : <Logo href="/app" className="h-6" />}
+        {collapsed ? (
+          onToggleCollapsed ? (
+            <SidebarIconButton label="Expand sidebar" shortcut="⌘B" onClick={onToggleCollapsed}>
+              <PanelLeftOpen />
+            </SidebarIconButton>
+          ) : (
+            <LogoMark href="/app" />
+          )
+        ) : (
+          <Logo href="/app" className="h-6" />
+        )}
         {onToggleCollapsed && !collapsed && (
           <SidebarIconButton label="Collapse sidebar" shortcut="⌘B" onClick={onToggleCollapsed}>
             <PanelLeftClose />
@@ -48,11 +59,6 @@ export function AppSidebar({ collapsed = false, onToggleCollapsed, onNavigate }:
       </div>
 
       <div className={cn("flex gap-1", collapsed ? "flex-col items-center" : "items-center")}>
-        {onToggleCollapsed && collapsed && (
-          <SidebarIconButton label="Expand sidebar" shortcut="⌘B" onClick={onToggleCollapsed}>
-            <PanelLeftOpen />
-          </SidebarIconButton>
-        )}
         <ThemeToggle />
         {collapsed ? (
           <SidebarIconButton label="Log out" onClick={signOut}>
