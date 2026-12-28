@@ -242,21 +242,39 @@ begin
     delete from public.chore_turns
     where chore_id = saved.id and done_at is null and due_on >= p_today;
   elsif saved.repeat ->> 'kind' = 'once' then
-    -- One date only, even if it has passed.
+    -- One open turn only, on its date, even if that date has passed. Handed-off ones elsewhere go too.
     delete from public.chore_turns
-    where chore_id = saved.id and done_at is null and not reassigned;
+    where chore_id = saved.id and done_at is null and due_on <> saved.starts_on;
+    -- A new assignee takes the date over; otherwise the turn, and any hand-off, stays as it is.
+    if existing.id is null or existing.assignee_id is distinct from saved.assignee_id then
+      update public.chore_turns
+      set assignee_id = saved.assignee_id, handed_from = null, reassigned = false
+      where chore_id = saved.id and done_at is null;
+    end if;
     perform private.add_chore_turns(saved.id, saved.starts_on, saved.starts_on);
   else
-    -- Start the coming dates over. Finished, handed-off, and past turns stay.
-    delete from public.chore_turns
-    where chore_id = saved.id and done_at is null and not reassigned and due_on >= p_today;
+    -- Coming dates that no longer fit go. Finished, handed-off, and past turns stay, and so do the
+    -- ids of the dates that still fit, so a screen or a sent reminder keeps pointing at the same turn.
+    delete from public.chore_turns t
+    where t.chore_id = saved.id and t.done_at is null and not t.reassigned and t.due_on >= p_today
+      and t.due_on not in (
+        select d from private.chore_dates(saved.repeat, saved.starts_on, p_today, p_today + private.chore_days_ahead()) as d
+      );
+    update public.chore_turns
+    set assignee_id = saved.assignee_id, handed_from = null
+    where chore_id = saved.id and done_at is null and not reassigned and due_on >= p_today
+      and (assignee_id is distinct from saved.assignee_id or handed_from is not null);
     perform private.add_chore_turns(saved.id, greatest(saved.starts_on, p_today), p_today + private.chore_days_ahead());
   end if;
 
-  -- Open turns that stayed are handed off exactly when their assignee differs from the chore's.
+  -- Open turns are handed off exactly when their assignee differs from the chore's. One that now
+  -- matches it is no longer handed off, so it has no giver either.
   update public.chore_turns
-  set reassigned = assignee_id is distinct from saved.assignee_id
-  where chore_id = saved.id and done_at is null and reassigned is distinct from (assignee_id is distinct from saved.assignee_id);
+  set reassigned = assignee_id is distinct from saved.assignee_id,
+      handed_from = case when assignee_id is distinct from saved.assignee_id then handed_from end
+  where chore_id = saved.id and done_at is null
+    and (reassigned is distinct from (assignee_id is distinct from saved.assignee_id)
+         or (handed_from is not null and assignee_id is not distinct from saved.assignee_id));
 
   return saved.id;
 end;
@@ -266,6 +284,8 @@ revoke execute on function public.save_chore(jsonb, date) from public, anon;
 grant execute on function public.save_chore(jsonb, date) to authenticated;
 
 -- 7. Keeps every active chore's turns 8 weeks ahead. Adds only. For the server's daily run.
+-- Starts the day after the UTC date: ahead of UTC that date can be someone's yesterday, and
+-- save_chore already made everything up to 56 days out.
 create function public.fill_chore_turns()
 returns integer
 language plpgsql
@@ -278,7 +298,7 @@ declare
   target uuid;
 begin
   for target in select id from public.chores where active order by id loop
-    added := added + private.add_chore_turns(target, utc_today, utc_today + private.chore_days_ahead());
+    added := added + private.add_chore_turns(target, utc_today + 1, utc_today + private.chore_days_ahead());
   end loop;
   return added;
 end;
