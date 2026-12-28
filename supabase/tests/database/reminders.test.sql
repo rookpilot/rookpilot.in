@@ -4,6 +4,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(20);
 
+-- Keep real local data out of the results: only this test's people get reminders.
+update public.notification_settings set email_enabled = false;
+
 -- Alex owns a house and adds Sam. Kim is a stranger.
 insert into auth.users (id, email, raw_user_meta_data) values
   ('aaaaaaaa-0000-0000-0000-000000000031', 'alex@test.dev', '{"full_name": "Alex"}'),

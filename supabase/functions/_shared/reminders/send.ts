@@ -23,26 +23,26 @@ export async function sendMessage(db: SupabaseClient, milestone: Milestone, r: D
   for (const channel of r.channels) {
     const send = CHANNELS[channel];
     if (!send) continue;
-    const row = { user_id: r.user_id, schedule_id: r.schedule_id, milestone, due_on: r.due_on, channel };
+    const row = { user_id: r.user_id, schedule_id: r.schedule_id, work_id: r.work_id, milestone, due_on: r.due_on, channel };
 
     // 1. Claim it first. The log's unique key means a rerun (or a slow
     //    overlapping run) can't send the same reminder twice.
-    const { error: claimError } = await db.from("notification_log").insert(row);
-    if (claimError) {
-      const duplicate = claimError.code === "23505";
-      results.push({ channel, ok: duplicate, skipped: duplicate, error: duplicate ? undefined : claimError.message });
+    const { data: claim, error: claimError } = await db.from("notification_log").insert(row).select("id").single();
+    if (claimError || !claim) {
+      const duplicate = claimError?.code === "23505";
+      results.push({ channel, ok: duplicate, skipped: duplicate, error: duplicate ? undefined : claimError?.message });
       continue;
     }
 
     // 2. Send. One channel failing doesn't stop the others.
     try {
-      const key = [r.user_id, r.schedule_id, milestone, r.due_on, channel].join(":");
+      const key = [r.user_id, r.schedule_id ?? r.work_id, milestone, r.due_on, channel].join(":");
       const providerId = await send(milestone, r, key);
-      await db.from("notification_log").update({ provider_id: providerId }).match(row);
+      await db.from("notification_log").update({ provider_id: providerId }).eq("id", claim.id);
       results.push({ channel, ok: true });
     } catch (error) {
       // 3. Free the claim, so the next run tries again.
-      await db.from("notification_log").delete().match(row);
+      await db.from("notification_log").delete().eq("id", claim.id);
       results.push({ channel, ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }

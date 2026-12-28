@@ -211,14 +211,14 @@ isOneToOne: false
                   ]
                 },"notification_log": {
                   Row: {
-                    "channel": string,"due_on": string,"id": number,"milestone": string,"provider_id": string | null,"schedule_id": string,"sent_at": string,"user_id": string
+                    "channel": string,"due_on": string,"id": number,"milestone": string,"provider_id": string | null,"schedule_id": string | null,"sent_at": string,"user_id": string,"work_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "channel": string,"due_on": string,"id"?: never,"milestone": string,"provider_id"?: string | null,"schedule_id": string,"sent_at"?: string,"user_id": string
+                    "channel": string,"due_on": string,"id"?: never,"milestone": string,"provider_id"?: string | null,"schedule_id"?: string | null,"sent_at"?: string,"user_id": string,"work_id"?: string | null
                   }
                   Update: {
-                    "channel"?: string,"due_on"?: string,"id"?: never,"milestone"?: string,"provider_id"?: string | null,"schedule_id"?: string,"sent_at"?: string,"user_id"?: string
+                    "channel"?: string,"due_on"?: string,"id"?: never,"milestone"?: string,"provider_id"?: string | null,"schedule_id"?: string | null,"sent_at"?: string,"user_id"?: string,"work_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -226,6 +226,12 @@ isOneToOne: false
       columns: ["schedule_id"]
 isOneToOne: false
       referencedRelation: "schedules"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notification_log_work_id_fkey"
+      columns: ["work_id"]
+isOneToOne: false
+      referencedRelation: "work"
       referencedColumns: ["id"]
     }
                   ]
@@ -378,7 +384,7 @@ isOneToOne: false
                            },
 "reminders_due":
 { Args: { "p_milestone": string }; Returns: {
-              "building": string,"channels": (string)[],"days_until": number,"due_on": string,"email": string,"item": string,"room": string,"schedule_id": string,"task": string,"user_id": string
+              "building": string,"channels": (string)[],"days_until": number,"due_on": string,"email": string,"item": string,"kind": string,"room": string,"schedule_id": string,"task": string,"user_id": string,"work_id": string
             }[]
                            },
 "save_work":
