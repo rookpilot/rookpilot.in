@@ -1,6 +1,7 @@
 import { daysBetween } from "@/lib/dates";
 import { selectAgenda, type AgendaEntry } from "@/lib/data/selectors";
 import type { AppData } from "@/lib/data/types";
+import type { ChoreTurn, TurnStatus } from "@/lib/domain/chore";
 import type { ISODate, Item, LogEntry, Work } from "@/lib/domain/models";
 import { isFinished } from "@/lib/domain/work";
 import { getDueStatus, type DueStatus } from "@/lib/scheduling";
@@ -13,7 +14,9 @@ export type CalendarEvent =
   /** A timer that was marked done that day. */
   | { type: "done"; key: string; date: ISODate; label: string; log: LogEntry }
   /** A project or repair planned for that day. */
-  | { type: "work"; key: string; date: ISODate; label: string; work: Work };
+  | { type: "work"; key: string; date: ISODate; label: string; work: Work }
+  /** One date of a chore, on the Chores tab. `label` is "Title · Person". */
+  | { type: "chore"; key: string; date: ISODate; label: string; turn: ChoreTurn; status: TurnStatus; ariaLabel: string };
 
 /** "Smoke alarm 2" → "Smoke alarm", so numbered units group together. */
 function baseName(item: Item): string {
@@ -44,7 +47,7 @@ export function groupTasks(entries: AgendaEntry[], today: ISODate): CalendarEven
   }));
 }
 
-const EVENT_ORDER: Record<CalendarEvent["type"], number> = { task: 0, work: 1, done: 2 };
+const EVENT_ORDER: Record<CalendarEvent["type"], number> = { task: 0, work: 1, done: 2, chore: 3 };
 
 /** Everything to draw on the calendar between two dates (inclusive), by day. */
 export function selectCalendarEvents(data: AppData, buildingId: string, from: ISODate, to: ISODate): Map<ISODate, CalendarEvent[]> {

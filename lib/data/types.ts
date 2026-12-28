@@ -1,3 +1,4 @@
+import type { Chore, ChoreTurn, Person } from "@/lib/domain/chore";
 import type { Attachment, Building, Contact, ISODate, Item, LogEntry, Schedule, Space, Work } from "@/lib/domain/models";
 
 /** Everything the signed-in person can see, loaded from Supabase. */
@@ -10,6 +11,13 @@ export interface AppData {
   work: Work[];
   contacts: Contact[];
   attachments: Attachment[];
+  chores: Chore[];
+  /** Open dates, and dates due in the last 90 days or later. */
+  choreTurns: ChoreTurn[];
+  /** Everyone in the buildings the person owns, owners and members. */
+  people: Person[];
+  /** Who's signed in, or null before anyone is. */
+  userId: string | null;
   currentBuildingId: string | null;
   /** The date the data was loaded, used for due-date math. */
   today: ISODate;

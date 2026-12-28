@@ -48,6 +48,10 @@ export function fakeData(): AppData {
       { id: "sam", name: "Sam Rivera", company: "Rivera Plumbing", trade: "plumber", phone: "555-0100", email: "", instagram: "", photoPath: null, whyWeLikeThem: "Fast" },
     ],
     attachments: [],
+    chores: [],
+    choreTurns: [],
+    people: [{ buildingId: "b1", userId: "user-1", name: "Pat", role: "owner" }],
+    userId: "user-1",
     currentBuildingId: "b1",
     today: "2026-11-20",
   };

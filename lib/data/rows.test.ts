@@ -2,7 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import type { Building, Item, Schedule, Work } from "@/lib/domain/models";
 
-import { buildingFromRow, buildingToRow, itemFromRow, itemToRow, scheduleFromRow, scheduleToRow, workFromRow, workToRow } from "./rows";
+import {
+  buildingFromRow,
+  buildingToRow,
+  choreFromRow,
+  choreToRow,
+  choreTurnFromRow,
+  itemFromRow,
+  itemToRow,
+  peopleFromRows,
+  scheduleFromRow,
+  scheduleToRow,
+  workFromRow,
+  workToRow,
+} from "./rows";
 
 const building: Building = {
   id: "b1",
@@ -61,5 +74,70 @@ describe("rows", () => {
     const row = workToRow(work);
     expect(row).not.toHaveProperty("contactIds");
     expect(workFromRow({ ...row, created_at: "", work_contacts: [{ contact_id: "c1" }, { contact_id: "c2" }] } as never)).toEqual(work);
+  });
+});
+
+describe("chore rows", () => {
+  it("maps a chore both ways", () => {
+    const row = {
+      id: "c1",
+      building_id: "b1",
+      title: "Take out trash",
+      notes: "",
+      space_id: "kitchen",
+      assignee_id: "maya",
+      repeat: { kind: "weekly", count: 1, weekdays: [2] },
+      starts_on: "2026-12-01",
+      active: true,
+      created_at: "",
+    };
+    const chore = choreFromRow(row);
+    expect(chore).toEqual({
+      id: "c1",
+      buildingId: "b1",
+      title: "Take out trash",
+      notes: "",
+      spaceId: "kitchen",
+      assigneeId: "maya",
+      repeat: { kind: "weekly", count: 1, weekdays: [2] },
+      startsOn: "2026-12-01",
+      active: true,
+    });
+    expect({ ...choreToRow(chore), created_at: "" }).toEqual(row);
+  });
+
+  it("maps a turn", () => {
+    expect(
+      choreTurnFromRow({
+        id: "t1",
+        chore_id: "c1",
+        building_id: "b1",
+        due_on: "2026-12-02",
+        assignee_id: "leo",
+        handed_from: "maya",
+        reassigned: true,
+        done_at: null,
+        done_by: null,
+      }),
+    ).toEqual({ id: "t1", choreId: "c1", buildingId: "b1", dueOn: "2026-12-02", assigneeId: "leo", handedFrom: "maya", reassigned: true, doneAt: null, doneBy: null });
+  });
+
+  it("joins people to their names, with Someone for a blank one", () => {
+    const people = peopleFromRows(
+      [
+        { building_id: "b1", user_id: "u1", role: "owner" },
+        { building_id: "b1", user_id: "u2", role: "member" },
+        { building_id: "b1", user_id: "u3", role: "member" },
+      ],
+      [
+        { id: "u1", full_name: "Alex" },
+        { id: "u2", full_name: "  " },
+      ],
+    );
+    expect(people.map((p) => [p.name, p.role])).toEqual([
+      ["Alex", "owner"],
+      ["Someone", "member"],
+      ["Someone", "member"],
+    ]);
   });
 });

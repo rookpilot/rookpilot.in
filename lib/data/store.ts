@@ -108,7 +108,22 @@ function subscribe(listener: () => void) {
 }
 
 function emptyData(): AppData {
-  return { buildings: [], spaces: [], items: [], schedules: [], logs: [], work: [], contacts: [], attachments: [], currentBuildingId: null, today: toISODate(new Date()) };
+  return {
+    buildings: [],
+    spaces: [],
+    items: [],
+    schedules: [],
+    logs: [],
+    work: [],
+    contacts: [],
+    attachments: [],
+    chores: [],
+    choreTurns: [],
+    people: [],
+    userId: signedIn,
+    currentBuildingId: null,
+    today: toISODate(new Date()),
+  };
 }
 
 export function dispatch(action: DataAction) {
@@ -130,8 +145,9 @@ export function dispatch(action: DataAction) {
       toast.error("Couldn't save that change. Showing what's saved.");
       if (signedIn) void load(signedIn);
     });
-  // Nothing was on screen to update, so load once this save is done.
-  if (!data && signedIn) void load(signedIn);
+  // Nothing was on screen to update, or the database works out the rest (a chore's dates):
+  // load once this save is done. Loads wait for pending saves.
+  if ((!data || action.type === "saveChore") && signedIn) void load(signedIn);
 }
 
 /** Loads everything again, for changes made somewhere else, like the assistant saving on the server. */

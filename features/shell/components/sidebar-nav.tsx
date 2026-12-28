@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { selectOverdueChores } from "@/features/chores/events";
 import { selectBuildingSummary } from "@/lib/data/selectors";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,11 @@ interface SidebarNavProps {
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const pathname = usePathname();
   const current = useCurrentBuilding();
-  const overdue = current?.building ? selectBuildingSummary(current.data, current.building.id).overdue : 0;
+  const building = current?.building;
+  const overdue = {
+    schedule: building ? selectBuildingSummary(current.data, building.id).overdue : 0,
+    chores: building ? selectOverdueChores(current.data, building.id) : 0,
+  };
 
   return (
     <nav aria-label="Main" className="flex flex-col gap-5">
@@ -32,7 +37,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
               key={item.href}
               item={item}
               active={isActive(item.href, pathname)}
-              badge={item.showsOverdue ? overdue : 0}
+              badge={item.overdue ? overdue[item.overdue] : 0}
               collapsed={collapsed}
               onNavigate={onNavigate}
             />

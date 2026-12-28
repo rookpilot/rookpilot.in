@@ -188,3 +188,54 @@ describe("dataReducer", () => {
     expect(dataReducer(data, { type: "selectBuilding", id: "pearl" }).currentBuildingId).toBe("pearl");
   });
 });
+
+describe("chores", () => {
+  const data = () => createSampleData(TODAY);
+  const turn = (state: ReturnType<typeof data>, id: string) => state.choreTurns.find((t) => t.id === id)!;
+
+  it("shows a saved chore right away and leaves its dates to the database", () => {
+    const state = data();
+    const chore = { ...state.chores[0], id: "chore-new", title: "Mop" };
+    const next = dataReducer(state, { type: "saveChore", chore, today: TODAY });
+    expect(next.chores.find((c) => c.id === "chore-new")?.title).toBe("Mop");
+    expect(next.choreTurns).toEqual(state.choreTurns);
+    const edited = dataReducer(next, { type: "saveChore", chore: { ...chore, title: "Mop floors" }, today: TODAY });
+    expect(edited.chores.filter((c) => c.id === "chore-new").map((c) => c.title)).toEqual(["Mop floors"]);
+  });
+
+  it("finishes and reopens a date, and finishing twice changes nothing", () => {
+    const done = dataReducer(data(), { type: "completeChoreTurn", id: "turn-trash-today", doneAt: "2026-10-10T09:00:00Z", doneBy: "person-alex" });
+    expect(turn(done, "turn-trash-today")).toMatchObject({ doneAt: "2026-10-10T09:00:00Z", doneBy: "person-alex" });
+    const again = dataReducer(done, { type: "completeChoreTurn", id: "turn-trash-today", doneAt: "2026-10-10T11:00:00Z", doneBy: "person-maya" });
+    expect(turn(again, "turn-trash-today").doneBy).toBe("person-alex");
+    expect(turn(dataReducer(again, { type: "reopenChoreTurn", id: "turn-trash-today" }), "turn-trash-today")).toMatchObject({ doneAt: null, doneBy: null });
+  });
+
+  it("hands one date off with the database's rules", () => {
+    const toAlex = dataReducer(data(), { type: "handOffChoreTurn", id: "turn-trash-next", toUserId: "person-alex" });
+    expect(turn(toAlex, "turn-trash-next")).toMatchObject({ assigneeId: "person-alex", handedFrom: "person-maya", reassigned: true });
+    expect(turn(toAlex, "turn-trash-today").assigneeId).toBe("person-maya");
+    const back = dataReducer(toAlex, { type: "handOffChoreTurn", id: "turn-trash-next", toUserId: "person-maya" });
+    expect(turn(back, "turn-trash-next")).toMatchObject({ assigneeId: "person-maya", handedFrom: null, reassigned: false });
+    const nobody = dataReducer(toAlex, { type: "handOffChoreTurn", id: "turn-trash-next", toUserId: null });
+    expect(turn(nobody, "turn-trash-next")).toMatchObject({ assigneeId: null, handedFrom: null, reassigned: true });
+  });
+
+  it("deletes a chore with its dates", () => {
+    const next = dataReducer(data(), { type: "deleteChore", id: "chore-trash" });
+    expect(next.chores.some((c) => c.id === "chore-trash")).toBe(false);
+    expect(next.choreTurns.some((t) => t.choreId === "chore-trash")).toBe(false);
+  });
+
+  it("keeps a chore when its room is deleted, without the room", () => {
+    const state = data();
+    const room = state.chores.find((c) => c.id === "chore-trash")!.spaceId!;
+    const next = dataReducer(state, { type: "deleteSpace", id: room });
+    expect(next.chores.find((c) => c.id === "chore-trash")?.spaceId).toBeNull();
+  });
+
+  it("removes a deleted building's chores, dates, and people", () => {
+    const next = dataReducer(data(), { type: "deleteBuilding", id: "elm" });
+    expect([next.chores.length, next.choreTurns.length, next.people.length]).toEqual([0, 0, 0]);
+  });
+});
