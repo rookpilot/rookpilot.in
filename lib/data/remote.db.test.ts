@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { toISODate } from "@/lib/dates";
 import type { Database } from "@/lib/supabase/database.types";
 import { getItemTemplate } from "@/lib/templates/items";
 
@@ -280,5 +281,95 @@ describe.skipIf(!enabled)("files in Supabase Storage", () => {
     await persist(owner, { type: "deleteAttachment", id: attachmentId }, before);
     expect(await canRead(owner, "attachments", storagePath)).toBe(false);
     expect((await loadAppData(owner, today)).attachments.some((a) => a.id === attachmentId)).toBe(false);
+  });
+});
+
+describe.skipIf(!enabled)("chores in Supabase", () => {
+  const elm = "b0000000-0000-0000-0000-000000000001";
+  const partnerId = "22222222-2222-2222-2222-222222222222"; // a member of Elm Street, and owner of Mom's house
+  const choreId = id();
+  // The person's own date, as the app sends it.
+  const browserToday = toISODate(new Date());
+
+  let owner: SupabaseClient<Database>;
+  let partner: SupabaseClient<Database>;
+  let state: AppData;
+
+  async function signIn(email: string) {
+    const { url, key } = localEnv();
+    const client = createClient<Database>(url, key, { auth: { persistSession: false } });
+    const { error } = await client.auth.signInWithPassword({ email, password: "password123" });
+    if (error) throw new Error(`Sign in as ${email} failed (run npm run db:reset?): ${error.message}`);
+    return client;
+  }
+
+  async function apply(action: DataAction) {
+    const before = state;
+    state = dataReducer(state, action);
+    await persist(owner, action, before);
+  }
+
+  const reload = async () => {
+    state = { ...(await loadAppData(owner, browserToday)), currentBuildingId: elm };
+  };
+  const turnsOf = (data: AppData) => data.choreTurns.filter((t) => t.choreId === choreId);
+
+  beforeAll(async () => {
+    owner = await signIn("test@rookpilot.dev");
+    partner = await signIn("partner@rookpilot.dev");
+    await reload();
+  });
+
+  afterAll(async () => {
+    await owner.from("chores").delete().eq("id", choreId);
+  });
+
+  it("loads the people in the owner's buildings, with names", () => {
+    expect(state.userId).toBe("11111111-1111-1111-1111-111111111111");
+    expect(state.people.filter((p) => p.buildingId === elm).map((p) => p.role).sort()).toEqual(["member", "owner"]);
+    expect(state.people.every((p) => p.name.length > 0)).toBe(true);
+  });
+
+  it("saves a chore, then a reload has its dates", async () => {
+    await apply({
+      type: "saveChore",
+      chore: { id: choreId, buildingId: elm, title: "Test chore", notes: "", spaceId: null, assigneeId: partnerId, repeat: { kind: "days", count: 7 }, startsOn: browserToday, active: true },
+      today: browserToday,
+    });
+    expect(turnsOf(state)).toEqual([]);
+    await reload();
+    expect(state.chores.find((c) => c.id === choreId)).toMatchObject({ title: "Test chore", assigneeId: partnerId });
+    expect(turnsOf(state)).toHaveLength(9);
+    expect(turnsOf(state).every((t) => t.assigneeId === partnerId)).toBe(true);
+  });
+
+  it("finishes and hands off a date, and a reload matches the screen", async () => {
+    const [first, second] = turnsOf(state);
+    await apply({ type: "completeChoreTurn", id: first.id, doneAt: new Date().toISOString(), doneBy: state.userId! });
+    await apply({ type: "handOffChoreTurn", id: second.id, toUserId: state.userId });
+    const screen = turnsOf(state);
+    await reload();
+    const saved = turnsOf(state);
+    expect(saved.find((t) => t.id === first.id)).toMatchObject({ doneBy: state.userId });
+    expect(saved.find((t) => t.id === first.id)?.doneAt).not.toBeNull();
+    const handed = (list: typeof saved) => list.find((t) => t.id === second.id);
+    expect(handed(saved)).toMatchObject({ assigneeId: handed(screen)!.assigneeId, handedFrom: partnerId, reassigned: true });
+  });
+
+  it("doesn't load a building's chores for someone who is only a member there", async () => {
+    // The member can read their own dates there, but the owner app only loads buildings they own.
+    const { data: own } = await partner.from("chore_turns").select("id").eq("chore_id", choreId);
+    expect(own?.length).toBeGreaterThan(0);
+    const data = await loadAppData(partner, browserToday);
+    expect(data.chores.some((c) => c.buildingId === elm)).toBe(false);
+    expect(data.choreTurns.some((t) => t.buildingId === elm)).toBe(false);
+    expect(data.people.some((p) => p.buildingId === elm)).toBe(false);
+  });
+
+  it("deletes a chore with its dates", async () => {
+    await apply({ type: "deleteChore", id: choreId });
+    await reload();
+    expect(state.chores.some((c) => c.id === choreId)).toBe(false);
+    expect(turnsOf(state)).toEqual([]);
   });
 });

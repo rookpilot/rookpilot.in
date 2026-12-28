@@ -52,6 +52,13 @@ export function rangeLabel(view: Exclude<CalendarView, "list">, anchor: ISODate)
   return `${format(start, "MMM d")} – ${format(end, "d, yyyy")}`;
 }
 
+/** A calendar page's address with its view, and the date for week and month. */
+export function calendarHref(path: string, view: CalendarView, date?: ISODate): string {
+  const params = new URLSearchParams({ view });
+  if (date && view !== "list") params.set("date", date);
+  return `${path}?${params}`;
+}
+
 export function isSameMonth(a: ISODate, b: ISODate): boolean {
   return a.slice(0, 7) === b.slice(0, 7);
 }

@@ -1,3 +1,4 @@
+import { handOffTurn, type Chore } from "@/lib/domain/chore";
 import type { Attachment, Building, Contact, ISODate, Item, LogEntry, Schedule, Space, Work } from "@/lib/domain/models";
 
 import type { AppData, NewItems } from "./types";
@@ -33,7 +34,14 @@ export type DataAction =
   | { type: "deleteWork"; id: string }
   | { type: "addAttachment"; attachment: Attachment }
   | { type: "updateAttachment"; id: string; patch: Partial<Pick<Attachment, "fileName" | "kind">> }
-  | { type: "deleteAttachment"; id: string };
+  | { type: "deleteAttachment"; id: string }
+  /** Adds or changes a chore. `today` is the person's date when they saved; the database makes the dates. */
+  | { type: "saveChore"; chore: Chore; today: ISODate }
+  | { type: "deleteChore"; id: string }
+  | { type: "completeChoreTurn"; id: string; doneAt: string; doneBy: string }
+  | { type: "reopenChoreTurn"; id: string }
+  /** One date to someone else in the building, or to nobody (null). */
+  | { type: "handOffChoreTurn"; id: string; toUserId: string | null };
 
 /**
  * Files that a delete takes with it: the database removes their rows, and the app
@@ -125,6 +133,9 @@ function applyAction(state: AppData, action: DataAction): AppData {
         schedules: state.schedules.filter((s) => !itemIds.has(s.itemId)),
         logs: keep(state.logs),
         work: keep(state.work),
+        chores: keep(state.chores),
+        choreTurns: keep(state.choreTurns),
+        people: keep(state.people),
         currentBuildingId: state.currentBuildingId === action.id ? (buildings[0]?.id ?? null) : state.currentBuildingId,
       };
     }
@@ -135,7 +146,13 @@ function applyAction(state: AppData, action: DataAction): AppData {
       return { ...state, spaces: patchById(state.spaces, action.id, action.patch) };
     case "deleteSpace": {
       const itemIds = new Set(state.items.filter((item) => item.spaceId === action.id).map((item) => item.id));
-      return { ...state, spaces: state.spaces.filter((s) => s.id !== action.id), ...withoutItems(state, itemIds, new Set([action.id])) };
+      return {
+        ...state,
+        spaces: state.spaces.filter((s) => s.id !== action.id),
+        ...withoutItems(state, itemIds, new Set([action.id])),
+        // Chores in the room stay; they just lose the room.
+        chores: state.chores.map((c) => (c.spaceId === action.id ? { ...c, spaceId: null } : c)),
+      };
     }
 
     case "addItems":
@@ -204,5 +221,35 @@ function applyAction(state: AppData, action: DataAction): AppData {
     case "deleteAttachment":
       // Removed by dataReducer through attachmentsRemovedBy.
       return state;
+
+    case "saveChore": {
+      // Only the chore shows right away. The dates come from the database, reloaded after the save.
+      const exists = state.chores.some((c) => c.id === action.chore.id);
+      return { ...state, chores: exists ? patchById(state.chores, action.chore.id, action.chore) : [...state.chores, action.chore] };
+    }
+    case "deleteChore":
+      // Its dates go with it, history included.
+      return {
+        ...state,
+        chores: state.chores.filter((c) => c.id !== action.id),
+        choreTurns: state.choreTurns.filter((t) => t.choreId !== action.id),
+      };
+    case "completeChoreTurn":
+      return {
+        ...state,
+        // Finishing one that's already done changes nothing, as in the database.
+        choreTurns: state.choreTurns.map((t) => (t.id === action.id && !t.doneAt ? { ...t, doneAt: action.doneAt, doneBy: action.doneBy } : t)),
+      };
+    case "reopenChoreTurn":
+      return { ...state, choreTurns: patchById(state.choreTurns, action.id, { doneAt: null, doneBy: null }) };
+    case "handOffChoreTurn": {
+      const chores = new Map(state.chores.map((c) => [c.id, c]));
+      return {
+        ...state,
+        choreTurns: state.choreTurns.map((t) =>
+          t.id === action.id ? handOffTurn(t, action.toUserId, chores.get(t.choreId)?.assigneeId ?? null) : t,
+        ),
+      };
+    }
   }
 }

@@ -1,3 +1,4 @@
+import type { BuildingRole, Chore, ChoreRepeat, ChoreTurn, Person } from "@/lib/domain/chore";
 import type { Attachment, Building, Contact, Item, LogEntry, Schedule, Space, Work } from "@/lib/domain/models";
 import type { RepeatRule } from "@/lib/domain/schedule";
 import type { Tables, TablesInsert } from "@/lib/supabase/database.types";
@@ -17,6 +18,8 @@ interface RowTables {
   work: Tables<"work"> & { work_contacts: { contact_id: string }[] };
   contacts: Tables<"contacts">;
   attachments: Tables<"attachments">;
+  chores: Tables<"chores">;
+  chore_turns: Tables<"chore_turns">;
 }
 
 // Database → app
@@ -255,4 +258,59 @@ export function attachmentToRow(attachment: Partial<Attachment>): TablesInsert<"
     content_type: attachment.contentType,
     size_bytes: attachment.sizeBytes,
   }) as TablesInsert<"attachments">;
+}
+
+// Chores
+
+export function choreFromRow(row: Row<"chores">): Chore {
+  return {
+    id: row.id,
+    buildingId: row.building_id,
+    title: row.title,
+    notes: row.notes,
+    spaceId: row.space_id,
+    assigneeId: row.assignee_id,
+    // The database only stores repeats that pass its check.
+    repeat: row.repeat as ChoreRepeat,
+    startsOn: row.starts_on,
+    active: row.active,
+  };
+}
+
+export function choreTurnFromRow(row: Row<"chore_turns">): ChoreTurn {
+  return {
+    id: row.id,
+    choreId: row.chore_id,
+    buildingId: row.building_id,
+    dueOn: row.due_on,
+    assigneeId: row.assignee_id,
+    handedFrom: row.handed_from,
+    reassigned: row.reassigned,
+    doneAt: row.done_at,
+    doneBy: row.done_by,
+  };
+}
+
+/** The whole chore, as save_chore takes it. */
+export function choreToRow(chore: Chore): TablesInsert<"chores"> {
+  return {
+    id: chore.id,
+    building_id: chore.buildingId,
+    title: chore.title,
+    notes: chore.notes,
+    space_id: chore.spaceId,
+    assignee_id: chore.assigneeId,
+    repeat: chore.repeat,
+    starts_on: chore.startsOn,
+    active: chore.active,
+  };
+}
+
+/** building_members and profiles aren't joined in the database, so the names are matched here. */
+export function peopleFromRows(
+  members: { building_id: string; user_id: string; role: BuildingRole }[],
+  profiles: { id: string; full_name: string | null }[],
+): Person[] {
+  const names = new Map(profiles.map((p) => [p.id, p.full_name?.trim() ?? ""]));
+  return members.map((m) => ({ buildingId: m.building_id, userId: m.user_id, name: names.get(m.user_id) || "Someone", role: m.role }));
 }

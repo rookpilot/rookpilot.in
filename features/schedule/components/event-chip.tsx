@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 import type { CalendarEvent } from "../events";
 
-type Tone = "overdue" | "due_soon" | "ok" | "done" | "work";
+export type Tone = "overdue" | "due_soon" | "ok" | "done" | "work";
 
 const CHIP_STYLES: Record<Tone, string> = {
   overdue: "bg-overdue-soft text-overdue",
@@ -22,10 +22,16 @@ const DOT_STYLES: Record<Tone, string> = {
   work: "bg-work",
 };
 
+/** Chores: overdue red, today amber, upcoming green, done struck through, nobody assigned blue. */
+const CHORE_TONES = { overdue: "overdue", today: "due_soon", upcoming: "ok", done: "done", unassigned: "work" } as const;
+
 function tone(event: CalendarEvent): Tone {
   if (event.type === "task") return event.status === "upcoming" ? "ok" : event.status;
+  if (event.type === "chore") return CHORE_TONES[event.status];
   return event.type;
 }
+
+const isDone = (event: CalendarEvent) => event.type === "done" || (event.type === "chore" && event.status === "done");
 
 /** A small solid dot in the event's color, for phone-sized month cells. */
 export function EventDot({ event }: { event: CalendarEvent }) {
@@ -36,6 +42,7 @@ export function EventDot({ event }: { event: CalendarEvent }) {
 function actionLabel(event: CalendarEvent): string {
   if (event.type === "task") return `Mark done: ${event.label}`;
   if (event.type === "work") return `Open ${event.work.kind}: ${event.label}`;
+  if (event.type === "chore") return event.ariaLabel;
   return `Done: ${event.label}`;
 }
 
@@ -61,20 +68,26 @@ export function EventChip({ event, onOpen, wrap, className }: EventChipProps) {
         className,
       )}
     >
-      <span className={cn(wrap ? "min-w-0 break-words" : "truncate", event.type === "done" && "line-through decoration-1 opacity-80")}>{event.label}</span>
-      {event.type === "done" && <Check className="size-3 shrink-0" aria-hidden="true" />}
+      <span className={cn(wrap ? "min-w-0 break-words" : "truncate", isDone(event) && "line-through decoration-1 opacity-80")}>{event.label}</span>
+      {isDone(event) && <Check className="size-3 shrink-0" aria-hidden="true" />}
     </button>
   );
 }
 
-/** The color key under the calendars. */
-export function CalendarLegend() {
-  const keys: { label: string; tone: Tone }[] = [
-    { label: "Overdue", tone: "overdue" },
-    { label: "Due within 14 days", tone: "due_soon" },
-    { label: "Upcoming or done", tone: "ok" },
-    { label: "Project or repair", tone: "work" },
-  ];
+export interface LegendKey {
+  label: string;
+  tone: Tone;
+}
+
+const SCHEDULE_KEYS: LegendKey[] = [
+  { label: "Overdue", tone: "overdue" },
+  { label: "Due within 14 days", tone: "due_soon" },
+  { label: "Upcoming or done", tone: "ok" },
+  { label: "Project or repair", tone: "work" },
+];
+
+/** The color key under the calendars. Schedule's colors unless other keys are given. */
+export function CalendarLegend({ keys = SCHEDULE_KEYS }: { keys?: LegendKey[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Color key">
       {keys.map((key) => (

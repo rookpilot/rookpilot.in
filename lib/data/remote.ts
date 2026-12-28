@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { shiftDays } from "@/lib/dates";
 import type { ISODate } from "@/lib/domain/models";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
@@ -10,12 +11,16 @@ import {
   attachmentToRow,
   buildingFromRow,
   buildingToRow,
+  choreFromRow,
+  choreToRow,
+  choreTurnFromRow,
   contactFromRow,
   contactToRow,
   itemFromRow,
   itemToRow,
   logFromRow,
   logToRow,
+  peopleFromRows,
   scheduleFromRow,
   scheduleToRow,
   spaceFromRow,
@@ -40,25 +45,29 @@ async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
-/** The buildings the signed-in person owns. */
-async function ownedBuildingIds(supabase: Client): Promise<string[]> {
+/** Who's signed in, and the buildings they own. */
+async function signedInOwner(supabase: Client): Promise<{ userId: string | null; owned: string[] }> {
   const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims?.sub;
-  if (!userId) return [];
+  const userId = data?.claims?.sub ?? null;
+  if (!userId) return { userId, owned: [] };
   const rows = await readAll((from, to) =>
     supabase.from("building_members").select("building_id").eq("user_id", userId).eq("role", "owner").order("building_id").range(from, to),
   );
-  return rows.map((row) => row.building_id);
+  return { userId, owned: rows.map((row) => row.building_id) };
 }
+
+/** How far back finished chore dates are loaded. Open ones are always loaded. */
+const CHORE_HISTORY_DAYS = 90;
 
 /**
  * Everything the signed-in person manages: the buildings they own, and what's in them. The access
  * rules decide the rest, but members can also read the building and its rooms, so those two are
- * filtered to owned buildings here.
+ * filtered to owned buildings here, and so are chores, whose own dates a member can read anywhere.
  */
 export async function loadAppData(supabase: Client, today: ISODate): Promise<Omit<AppData, "currentBuildingId">> {
-  const owned = await ownedBuildingIds(supabase);
-  const [buildings, spaces, items, schedules, logs, work, contacts, attachments] = await Promise.all([
+  const { userId, owned } = await signedInOwner(supabase);
+  const since = shiftDays(today, -CHORE_HISTORY_DAYS);
+  const [buildings, spaces, items, schedules, logs, work, contacts, attachments, chores, choreTurns, members, profiles] = await Promise.all([
     readAll((from, to) => supabase.from("buildings").select("*").in("id", owned).order("created_at").order("id").range(from, to)),
     readAll((from, to) =>
       supabase.from("spaces").select("*").in("building_id", owned).order("sort_order").order("created_at").order("id").range(from, to),
@@ -69,6 +78,22 @@ export async function loadAppData(supabase: Client, today: ISODate): Promise<Omi
     readAll((from, to) => supabase.from("work").select("*, work_contacts(contact_id)").order("created_at").order("id").range(from, to)),
     readAll((from, to) => supabase.from("contacts").select("*").order("created_at").order("id").range(from, to)),
     readAll((from, to) => supabase.from("attachments").select("*").order("created_at").order("id").range(from, to)),
+    readAll((from, to) => supabase.from("chores").select("*").in("building_id", owned).order("created_at").order("id").range(from, to)),
+    readAll((from, to) =>
+      supabase
+        .from("chore_turns")
+        .select("*")
+        .in("building_id", owned)
+        .or(`done_at.is.null,due_on.gte.${since}`)
+        .order("due_on")
+        .order("id")
+        .range(from, to),
+    ),
+    readAll((from, to) =>
+      supabase.from("building_members").select("building_id, user_id, role").in("building_id", owned).order("building_id").order("user_id").range(from, to),
+    ),
+    // Only the profiles of people who share a building are readable; they're matched to buildings below.
+    readAll((from, to) => supabase.from("profiles").select("id, full_name").order("id").range(from, to)),
   ]);
   return {
     buildings: buildings.map(buildingFromRow),
@@ -79,6 +104,10 @@ export async function loadAppData(supabase: Client, today: ISODate): Promise<Omi
     work: work.map(workFromRow),
     contacts: contacts.map(contactFromRow),
     attachments: attachments.map(attachmentFromRow),
+    chores: chores.map(choreFromRow),
+    choreTurns: choreTurns.map(choreTurnFromRow),
+    people: peopleFromRows(members, profiles),
+    userId,
     today,
   };
 }
@@ -216,5 +245,17 @@ async function saveRows(supabase: Client, action: DataAction, before: AppData): 
       return run(supabase.from("attachments").update(attachmentToRow(action.patch)).eq("id", action.id));
     case "deleteAttachment":
       return run(supabase.from("attachments").delete().eq("id", action.id));
+
+    case "saveChore":
+      return run(supabase.rpc("save_chore", { chore: json(choreToRow(action.chore)), p_today: action.today }));
+    case "deleteChore":
+      return run(supabase.from("chores").delete().eq("id", action.id));
+    case "completeChoreTurn":
+      return run(supabase.rpc("complete_chore", { turn_id: action.id }));
+    case "reopenChoreTurn":
+      return run(supabase.rpc("reopen_chore", { turn_id: action.id }));
+    case "handOffChoreTurn":
+      // The generated types don't know to_user can be null, which unassigns the date.
+      return run(supabase.rpc("hand_off_chore", { turn_id: action.id, to_user: action.toUserId as string }));
   }
 }

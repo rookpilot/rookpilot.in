@@ -8,6 +8,7 @@ import { suggestRooms } from "@/lib/templates/rooms";
 
 import { buildItems, type IdFactory } from "./builders";
 import { SAMPLE_CONTACTS, sampleLogs, sampleWork } from "./sample-people-and-work";
+import { SAMPLE_OWNER_ID, sampleChores } from "./sample-chores";
 import type { AppData } from "./types";
 
 /**
@@ -84,7 +85,7 @@ function sampleBuilding(spec: SampleBuildingSpec, today: ISODate, offsetStart: n
 
 /**
  * Two example buildings (the doc's 3-bed house, and a small condo to show the building switcher),
- * plus contacts, projects, repairs, and past completions for the house.
+ * plus contacts, projects, repairs, chores, and past completions for the house.
  */
 export function createSampleData(today: ISODate): AppData {
   const house = sampleBuilding(
@@ -117,6 +118,7 @@ export function createSampleData(today: ISODate): AppData {
   );
 
   const all = [house, condo];
+  const chores = sampleChores(house.building.id, house.spaces[0]?.id ?? null, today);
   return {
     buildings: all.map((b) => b.building),
     spaces: all.flatMap((b) => b.spaces),
@@ -126,6 +128,8 @@ export function createSampleData(today: ISODate): AppData {
     work: sampleWork({ buildingId: house.building.id, spaces: house.spaces, items: house.items, today }),
     contacts: SAMPLE_CONTACTS,
     attachments: [],
+    ...chores,
+    userId: SAMPLE_OWNER_ID,
     currentBuildingId: house.building.id,
     today,
   };

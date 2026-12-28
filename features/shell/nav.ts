@@ -1,11 +1,11 @@
-import { CalendarDays, DoorOpen, Hammer, History, House, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
+import { CalendarDays, DoorOpen, Hammer, History, House, ListChecks, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
-  /** Show the overdue count next to this link. */
-  showsOverdue?: boolean;
+  /** Which overdue count shows next to this link: timers or chore dates. */
+  overdue?: "schedule" | "chores";
 }
 
 export interface NavGroup {
@@ -18,7 +18,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Building",
     items: [
       { label: "Home", href: "/app", icon: House },
-      { label: "Schedule", href: "/app/schedule", icon: CalendarDays, showsOverdue: true },
+      { label: "Schedule", href: "/app/schedule", icon: CalendarDays, overdue: "schedule" },
+      { label: "Chores", href: "/app/chores", icon: ListChecks, overdue: "chores" },
       { label: "Building", href: "/app/building", icon: DoorOpen },
       { label: "History", href: "/app/history", icon: History },
     ],
