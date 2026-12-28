@@ -1,42 +1,78 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useImperativeHandle, useRef, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { matchNames, mentionAt, removeMention, type Mention } from "@/lib/mentions";
+import { isMentionStart, matchNames, mentionAt, mentionEndingAt, removeMention, shiftIndex, typedMentions, type Mention } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
 
 export interface MentionOption {
   id: string;
+  /** The real name, used for matching. */
   name: string;
+  /** Shown in the suggestions instead of the name, like "Alex (you)". */
+  label?: string;
 }
 
-interface MentionFieldProps extends Omit<React.ComponentProps<typeof Input>, "id" | "value" | "onChange"> {
+/** What the form around the field can ask it for. */
+export interface MentionFieldHandle {
+  /** The last typed "@name" that names one person, with the text it leaves. Null if none, or if it would leave the text empty. */
+  resolve: () => { text: string; option: MentionOption } | null;
+  /** Ignore every "@" typed so far, as when someone is picked another way. */
+  dismissAll: () => void;
+}
+
+interface MentionFieldProps extends Omit<React.ComponentProps<typeof Input>, "id" | "value" | "onChange" | "ref"> {
   label: string;
   value: string;
   onChange: (value: string) => void;
   options: MentionOption[];
   /** Called with the picked person. The "@name" is already gone from the text. */
   onPick: (option: MentionOption) => void;
+  handle?: React.Ref<MentionFieldHandle>;
   hint?: string;
 }
 
 /**
  * A text field where typing "@" suggests people. Arrow keys move, Enter or a click picks,
- * Escape closes the suggestions (and not the dialog around it).
+ * and a space after a name that fits one person picks them too. Escape closes the
+ * suggestions (and not the dialog around it), and leaves that "@" as plain text.
  */
-export function MentionField({ label, value, onChange, options, onPick, hint, className, ...inputProps }: MentionFieldProps) {
+export function MentionField({ label, value, onChange, options, onPick, handle, hint, className, ...inputProps }: MentionFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [mention, setMention] = useState<Mention | null>(null);
   const [active, setActive] = useState(0);
-  // Escape hides the suggestions until the next "@".
-  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  // Where each "@" closed with Escape is. One drops out when its "@" is deleted.
+  const [dismissed, setDismissed] = useState<number[]>([]);
 
   const matches = mention ? matchNames(options, mention.query) : [];
-  const open = mention !== null && matches.length > 0 && dismissedAt !== mention.start;
+  const open = mention !== null && matches.length > 0 && !dismissed.includes(mention.start);
   const listId = `${id}-people`;
+
+  useImperativeHandle(handle, () => ({
+    resolve() {
+      const last = typedMentions(value, options, dismissed).at(-1);
+      if (!last) return null;
+      const { text } = removeMention(value, last.start, last.end);
+      return text.trim() ? { text, option: last.person } : null;
+    },
+    dismissAll() {
+      setDismissed(Array.from({ length: value.length }, (_, i) => i).filter((i) => isMentionStart(value, i)));
+    },
+  }));
+
+  /** Changes the text, keeping the closed "@"s in step with it. */
+  function change(next: string) {
+    setDismissed((list) =>
+      list.flatMap((at) => {
+        const moved = shiftIndex(value, next, at);
+        return moved !== null && isMentionStart(next, moved) ? [moved] : [];
+      }),
+    );
+    onChange(next);
+  }
 
   function track(text: string, caret: number | null) {
     const next = caret === null ? null : mentionAt(text, caret);
@@ -44,14 +80,29 @@ export function MentionField({ label, value, onChange, options, onPick, hint, cl
     setMention(next);
   }
 
-  function pick(option: MentionOption) {
+  function pickRange(text: string, start: number, end: number, option: MentionOption) {
     const el = input.current;
-    if (!mention || !el) return;
-    const { text, caret } = removeMention(value, mention, el.selectionStart ?? value.length);
-    onChange(text);
+    const result = removeMention(text, start, end);
+    change(result.text);
     onPick(option);
     setMention(null);
-    requestAnimationFrame(() => el.setSelectionRange(caret, caret));
+    if (el) requestAnimationFrame(() => el.setSelectionRange(result.caret, result.caret));
+  }
+
+  function onInput(event: React.ChangeEvent<HTMLInputElement>) {
+    const text = event.target.value;
+    const caret = event.target.selectionStart;
+    // A space typed right after a name that fits one person picks them.
+    if (caret !== null && text.length === value.length + 1 && /\s/.test(text[caret - 1] ?? "")) {
+      const typed = mentionEndingAt(text, caret - 1, options);
+      // The space comes after the "@", so the "@" is where it was.
+      if (typed && !dismissed.includes(typed.start)) {
+        pickRange(text, typed.start, typed.end, typed.person);
+        return;
+      }
+    }
+    change(text);
+    track(text, caret);
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -63,10 +114,10 @@ export function MentionField({ label, value, onChange, options, onPick, hint, cl
     } else if (event.key === "Enter") {
       // Picks the person instead of sending the form.
       event.preventDefault();
-      pick(matches[active]);
+      pickRange(value, mention.start, input.current?.selectionStart ?? value.length, matches[active]);
     } else if (event.key === "Escape") {
       event.preventDefault();
-      setDismissedAt(mention.start);
+      setDismissed((list) => [...list, mention.start]);
     }
   }
 
@@ -87,10 +138,7 @@ export function MentionField({ label, value, onChange, options, onPick, hint, cl
           autoComplete="off"
           className="h-10"
           value={value}
-          onChange={(event) => {
-            onChange(event.target.value);
-            track(event.target.value, event.target.selectionStart);
-          }}
+          onChange={onInput}
           onSelect={(event) => track(event.currentTarget.value, event.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
           onBlur={() => setMention(null)}
@@ -111,10 +159,10 @@ export function MentionField({ label, value, onChange, options, onPick, hint, cl
                 aria-selected={index === active}
                 // Keeps focus in the field, so the blur doesn't close the list first.
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => pick(option)}
+                onClick={() => pickRange(value, mention.start, input.current?.selectionStart ?? value.length, option)}
                 className={cn("cursor-pointer px-3 py-1.5 text-sm", index === active && "bg-accent text-accent-foreground")}
               >
-                @{option.name}
+                @{option.label ?? option.name}
               </li>
             ))}
           </ul>

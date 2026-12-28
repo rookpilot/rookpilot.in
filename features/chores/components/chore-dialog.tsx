@@ -1,11 +1,11 @@
 "use client";
 
 import { Pause, Play, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { DialogForm, FormDialog } from "@/components/form/form-dialog";
 import { FormField } from "@/components/form/form-field";
-import { MentionField } from "@/components/form/mention-field";
+import { MentionField, type MentionFieldHandle } from "@/components/form/mention-field";
 import { SelectField } from "@/components/form/select-field";
 import { TextareaField } from "@/components/form/textarea-field";
 import { FilterChips } from "@/components/segmented-control";
@@ -22,6 +22,8 @@ interface ChoreDialogProps {
   /** Edit this one; leave out to add a new one. */
   chore?: Chore;
   people: Person[];
+  /** The signed-in person, marked "(you)" in the pickers. */
+  userId: string | null;
   rooms: Space[];
   today: ISODate;
   onSave: (form: ChoreForm) => void;
@@ -49,7 +51,7 @@ export function ChoreDialog({ open, onOpenChange, onSave, onSetActive, onDelete,
 
 const NOBODY = "none";
 
-function ChoreFormBody({ chore, people, rooms, today, onSave, onSetActive, onDelete }: Omit<ChoreDialogProps, "open" | "onOpenChange">) {
+function ChoreFormBody({ chore, people, userId, rooms, today, onSave, onSetActive, onDelete }: Omit<ChoreDialogProps, "open" | "onOpenChange">) {
   const [title, setTitle] = useState(chore?.title ?? "");
   const [assigneeId, setAssigneeId] = useState(chore?.assigneeId ?? NOBODY);
   const [startsOn, setStartsOn] = useState(chore?.startsOn ?? today);
@@ -59,7 +61,9 @@ function ChoreFormBody({ chore, people, rooms, today, onSave, onSetActive, onDel
 
   const rule = repeatFromDraft(repeat);
   const canSubmit = title.trim().length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(startsOn) && isValidRepeat(rule);
-  const options = people.map((p) => ({ id: p.userId, name: p.name }));
+  const mentions = useRef<MentionFieldHandle>(null);
+  // Real names for matching what's typed; "(you)" is only a label.
+  const options = people.map((p) => ({ id: p.userId, name: p.name, label: p.userId === userId ? `${p.name} (you)` : undefined }));
 
   return (
     <DialogForm
@@ -67,17 +71,20 @@ function ChoreFormBody({ chore, people, rooms, today, onSave, onSetActive, onDel
       description={chore ? undefined : "Type @ in the title to assign it to someone."}
       submitLabel={chore ? "Save" : "Add chore"}
       canSubmit={canSubmit}
-      onSubmit={() =>
+      onSubmit={() => {
+        // A name typed after @ but not picked yet, like "Take out trash @Maya", still counts.
+        const typed = mentions.current?.resolve();
+        const assignee = typed ? typed.option.id : assigneeId;
         onSave({
-          title,
+          title: typed ? typed.text : title,
           notes,
           spaceId: spaceId || null,
-          assigneeId: assigneeId === NOBODY ? null : assigneeId,
+          assigneeId: assignee === NOBODY ? null : assignee,
           repeat: rule,
           startsOn,
           active: chore?.active ?? true,
-        })
-      }
+        });
+      }}
     >
       <MentionField
         label="Title"
@@ -86,6 +93,7 @@ function ChoreFormBody({ chore, people, rooms, today, onSave, onSetActive, onDel
         onChange={setTitle}
         options={options}
         onPick={(person) => setAssigneeId(person.id)}
+        handle={mentions}
         autoFocus
       />
 
@@ -96,8 +104,12 @@ function ChoreFormBody({ chore, people, rooms, today, onSave, onSetActive, onDel
         <FilterChips
           label="Assigned to"
           value={assigneeId}
-          options={[...people.map((p) => ({ value: p.userId, label: `@${p.name}` })), { value: NOBODY, label: "No one yet" }]}
-          onChange={setAssigneeId}
+          options={[...options.map((o) => ({ value: o.id, label: `@${o.label ?? o.name}` })), { value: NOBODY, label: "No one yet" }]}
+          onChange={(value) => {
+            // The last choice wins, so an "@name" typed earlier no longer counts.
+            setAssigneeId(value);
+            mentions.current?.dismissAll();
+          }}
         />
         {people.length <= 1 && <p className="text-xs text-muted-foreground">Inviting people to your building is coming soon.</p>}
       </div>

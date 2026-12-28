@@ -69,8 +69,6 @@ function Chores({ data, building }: { data: AppData; building: Building }) {
   // Looked up on each render, so the dialog shows changes as soon as they're made.
   const openEntry = selectTurns(data, building.id).find((e) => e.turn.id === openTurnId) ?? null;
   const editingChore = editing?.mode === "edit" ? chores.find((c) => c.id === editing.choreId) : undefined;
-  // In pickers, the signed-in owner is marked "(you)".
-  const pickerPeople = people.map((p) => (p.userId === data.userId ? { ...p, name: `${p.name} (you)` } : p));
 
   const filters = [
     { value: "all", label: "Everyone" },
@@ -153,7 +151,8 @@ function Chores({ data, building }: { data: AppData; building: Building }) {
         open={editing !== null}
         onOpenChange={(open) => !open && setEditing(null)}
         chore={editingChore}
-        people={pickerPeople}
+        people={people}
+        userId={data.userId}
         rooms={selectSpaces(data, building.id)}
         today={data.today}
         onSave={(form) => actions.save(form, editingChore)}
