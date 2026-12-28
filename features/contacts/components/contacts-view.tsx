@@ -43,12 +43,12 @@ function Contacts({ data }: { data: AppData }) {
     <Page className="max-w-6xl">
       <PageHeader
         eyebrow="Account"
-        title="Contacts"
+        title="Pros"
         description="The people who help keep your buildings running."
         actions={
           <Button onClick={() => setDialog("add")}>
             <Plus data-icon="inline-start" />
-            Add contact
+            Add pro
           </Button>
         }
       />
@@ -60,7 +60,7 @@ function Contacts({ data }: { data: AppData }) {
           {selected && (
             <Button variant="ghost" size="sm" className="self-start text-muted-foreground lg:hidden" onClick={clear}>
               <ChevronLeft data-icon="inline-start" />
-              Contacts
+              Pros
             </Button>
           )}
           {shown ? (
@@ -83,9 +83,9 @@ function Contacts({ data }: { data: AppData }) {
       <ConfirmDialog
         open={dialog === "delete"}
         onOpenChange={close}
-        title={`Delete ${shown?.name ?? "contact"}?`}
+        title={`Delete ${shown?.name ?? "pro"}?`}
         description="Their tags are removed from past tasks, repairs, and projects. The work itself stays."
-        confirmLabel="Delete contact"
+        confirmLabel="Delete pro"
         onConfirm={() => {
           if (!shown) return;
           contactActions.remove(shown.id);

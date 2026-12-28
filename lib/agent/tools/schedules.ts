@@ -91,7 +91,7 @@ export const completeSchedule = defineTool({
     done_on: date("When it was done. Defaults to today").optional(),
     note: z.string().optional(),
     cost: z.number().nonnegative().optional().describe("In dollars."),
-    contact_ids: z.array(z.string()).optional().describe("Contacts who did the work. Look them up with list_contacts first."),
+    contact_ids: z.array(z.string()).optional().describe("Pros who did the work. Look them up with list_contacts first."),
   }),
   run: async (input, ctx) => {
     const schedule = findSchedule(ctx, input.id);

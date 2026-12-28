@@ -47,7 +47,7 @@ async function savePhoto(contactId: string, change: PhotoChange) {
     dispatch({ type: "updateContact", id: contactId, patch: { photoPath: path } });
   } catch (error) {
     console.error("Uploading the photo failed", error);
-    toast.error("Couldn't save the photo. The rest of the contact was saved.");
+    toast.error("Couldn't save the photo. Everything else was saved.");
   }
 }
 

@@ -72,9 +72,9 @@ function ContactFormBody({ contact, onSave }: Pick<ContactDialogProps, "contact"
 
   return (
     <DialogForm
-      title={contact ? "Edit contact" : "Add a contact"}
+      title={contact ? "Edit pro" : "Add a pro"}
       description={contact ? undefined : "Someone who helps keep your buildings running."}
-      submitLabel={contact ? "Save" : "Add contact"}
+      submitLabel={contact ? "Save" : "Add pro"}
       canSubmit={form.name.trim().length > 0 && !emailError}
       onSubmit={() => onSave(form, photo)}
     >

@@ -33,7 +33,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Account",
     items: [
-      { label: "Contacts", href: "/app/contacts", icon: Users },
+      { label: "Pros", href: "/app/contacts", icon: Users },
       { label: "Settings", href: "/app/settings", icon: Settings },
     ],
   },

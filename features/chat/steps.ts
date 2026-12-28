@@ -34,7 +34,7 @@ function words(step: Step, data: AppData | null): Words {
     case "list_schedules":
       return ["Checking what's due", "Checked what's due", "Couldn't check what's due"];
     case "list_contacts":
-      return ["Looking through your contacts", "Looked through your contacts", "Couldn't look through your contacts"];
+      return ["Looking through your pros", "Looked through your pros", "Couldn't look through your pros"];
     case "list_rooms":
       return ["Looking at your rooms", "Looked at your rooms", "Couldn't look at your rooms"];
     case "list_items":
@@ -50,7 +50,10 @@ function words(step: Step, data: AppData | null): Words {
       const what = quoted(input.title, "a schedule");
       return [`Adding ${what}`, `Added ${what}`, `Couldn't add ${what}`];
     }
-    case "create_contact":
+    case "create_contact": {
+      const what = quoted(input.name, "a pro");
+      return [`Adding ${what}`, `Added ${what}`, `Couldn't add ${what}`];
+    }
     case "create_room":
     case "create_item": {
       const what = quoted(input.name, `a ${step.tool.slice("create_".length)}`);
@@ -77,7 +80,7 @@ function words(step: Step, data: AppData | null): Words {
   // update_* and delete_*: name the record they're about.
   const [verb, table] = [step.tool.split("_")[0], step.tool.split("_").slice(1).join("_")];
   const lists = { work: "work", schedule: "schedules", contact: "contacts", room: "spaces", item: "items" } as const;
-  const what = quoted(nameOf(data, lists[table as keyof typeof lists] ?? "work", input.id), `a ${table === "work" ? workKind : table}`);
+  const what = quoted(nameOf(data, lists[table as keyof typeof lists] ?? "work", input.id), `a ${table === "work" ? workKind : table === "contact" ? "pro" : table}`);
   if (verb === "delete") return [`Deleting ${what}`, `Deleted ${what}`, `Couldn't delete ${what}`];
   if (verb === "update") return [`Updating ${what}`, `Updated ${what}`, `Couldn't update ${what}`];
   return [`Using ${step.tool}`, `Used ${step.tool}`, `Couldn't use ${step.tool}`];

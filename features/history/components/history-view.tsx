@@ -61,7 +61,7 @@ function History({ data, building }: { data: AppData; building: Building }) {
               </option>
             ))}
           </SelectField>
-          <SelectField label="Contact" value={filter.contactId} onChange={(e) => set({ contactId: e.target.value })}>
+          <SelectField label="Pro" value={filter.contactId} onChange={(e) => set({ contactId: e.target.value })}>
             <option value="">Anyone</option>
             {selectContacts(data).map((contact) => (
               <option key={contact.id} value={contact.id}>
