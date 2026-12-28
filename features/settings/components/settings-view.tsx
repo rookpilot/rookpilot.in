@@ -101,7 +101,7 @@ export function SettingsView() {
       </Section>
 
       {building && (
-        <Section title="Delete this building" description="Removes its rooms, items, timers, history, projects, repairs, and files. Contacts stay." danger>
+        <Section title="Delete this building" description="Removes its rooms, items, timers, history, projects, repairs, and files. Pros stay." danger>
           <Button variant="destructive" className="self-start" onClick={() => setConfirmDelete(true)}>
             Delete {building.name}
           </Button>

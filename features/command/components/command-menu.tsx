@@ -50,7 +50,7 @@ export function CommandMenu({ open, onOpenChange, onAskRookpilot }: CommandMenuP
       open={open}
       onOpenChange={onOpenChange}
       title="Search Rookpilot"
-      description="Jump to a page, item, contact, or building."
+      description="Jump to a page, item, pro, or building."
     >
       <Command>
         <CommandInput placeholder="Search pages, items, people…" />
@@ -106,7 +106,7 @@ export function CommandMenu({ open, onOpenChange, onAskRookpilot }: CommandMenuP
           )}
 
           {contacts.length > 0 && (
-            <CommandGroup heading="Contacts">
+            <CommandGroup heading="Pros">
               {contacts.map((contact) => (
                 <CommandItem
                   key={contact.id}

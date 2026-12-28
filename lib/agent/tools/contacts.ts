@@ -17,7 +17,7 @@ const matches = (value: string, search: string) => value.toLowerCase().includes(
 export const listContacts = defineTool({
   name: "list_contacts",
   kind: "read",
-  description: "List contacts. Search by name or company, or filter by trade.",
+  description: "List pros: the people the person hires, like a plumber (some people call them contacts). Search by name or company, or filter by trade.",
   input: z.object({
     search: z.string().optional(),
     trade: z.string().optional(),
@@ -32,7 +32,7 @@ export const listContacts = defineTool({
 export const createContact = defineTool({
   name: "create_contact",
   kind: "write",
-  description: "Add a contact.",
+  description: "Add a pro.",
   input: z.object({ name: z.string().min(1), ...optionalFields }),
   run: async (input, ctx) => {
     const contact = {
@@ -54,7 +54,7 @@ export const createContact = defineTool({
 export const updateContact = defineTool({
   name: "update_contact",
   kind: "write",
-  description: "Change a contact's details.",
+  description: "Change a pro's details.",
   input: z.object({ id: id("contact"), name: z.string().min(1).optional(), ...optionalFields }),
   run: async (input, ctx) => {
     const contact = findContact(ctx, input.id);
@@ -74,7 +74,7 @@ export const updateContact = defineTool({
 export const deleteContact = defineTool({
   name: "delete_contact",
   kind: "delete",
-  description: "Delete a contact for good. The work and history they're tagged on stay.",
+  description: "Delete a pro for good. The work and history they're tagged on stay.",
   input: z.object({ id: id("contact") }),
   effects: (input, ctx) => {
     const tagged = [...ctx.data.work, ...ctx.data.logs].filter((entry) => entry.contactIds.includes(input.id)).length;

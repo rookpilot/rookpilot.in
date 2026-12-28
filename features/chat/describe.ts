@@ -32,9 +32,9 @@ const TITLES: Record<string, string | ((input: Record<string, unknown>) => strin
   update_schedule: "Change schedule",
   complete_schedule: "Mark done",
   delete_schedule: "Delete schedule",
-  create_contact: "New contact",
-  update_contact: "Change contact",
-  delete_contact: "Delete contact",
+  create_contact: "New pro",
+  update_contact: "Change pro",
+  delete_contact: "Delete pro",
   create_room: "New room",
   update_room: "Change room",
   delete_room: "Delete room",
@@ -87,7 +87,7 @@ function show(key: string, value: unknown, data: AppData | null): string {
   if (key === "room_id") return data?.spaces.find((s) => s.id === value)?.name ?? "Unknown room";
   if (key === "item_id") return data?.items.find((i) => i.id === value)?.name ?? "Unknown item";
   if (key === "contact_ids" && Array.isArray(value)) {
-    return value.map((id) => data?.contacts.find((c) => c.id === id)?.name ?? "Unknown contact").join(", ");
+    return value.map((id) => data?.contacts.find((c) => c.id === id)?.name ?? "Unknown pro").join(", ");
   }
   if (key === "repeat") return formatRepeat(value as RepeatRule);
   if (key === "status") return WORK_STATUS_LABELS[value as WorkStatus] ?? String(value);

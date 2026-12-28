@@ -47,13 +47,13 @@ export function ContactPicker({ contacts, value, onChange, label = "Helped by" }
           </span>
         ))}
         {contacts.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Add people in the Contacts tab to tag them here.</p>
+          <p className="text-xs text-muted-foreground">Add people in the Pros tab to tag them here.</p>
         ) : (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="outline" size="sm" className="rounded-full">
                 <Plus data-icon="inline-start" />
-                Tag contact
+                Tag pro
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="max-h-72 min-w-56">

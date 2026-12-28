@@ -32,7 +32,7 @@ export function ContactList({ contacts, query, onQueryChange, selectedId, onSele
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
           type="search"
-          aria-label="Search contacts"
+          aria-label="Search pros"
           placeholder="Search name or trade"
           className="h-9 pl-8"
           value={query}
@@ -40,7 +40,7 @@ export function ContactList({ contacts, query, onQueryChange, selectedId, onSele
         />
       </div>
       {shown.length === 0 ? (
-        <EmptyState>{contacts.length === 0 ? "No contacts yet. Add the people who help with your buildings." : "No one matches that search."}</EmptyState>
+        <EmptyState>{contacts.length === 0 ? "No pros yet. Add the people who help with your buildings." : "No one matches that search."}</EmptyState>
       ) : (
         <ul className="flex flex-col gap-1.5">
           {shown.map((contact) => {
