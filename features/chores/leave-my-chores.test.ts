@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppData } from "@/lib/data/types";
 
@@ -55,12 +55,13 @@ const building = (id: string) => ({
   hemisphere: "north" as const,
 });
 
+/** The modules each test loads. Importing them the first time is slow, so it's done once up front. */
+const loadModules = () => Promise.all([import("@/lib/data/store"), import("./routes"), import("@/lib/data/selectors")]);
+
 /** A fresh copy of the store and rules, since the store keeps its state in the module. */
 async function app() {
   vi.resetModules();
-  const store = await import("@/lib/data/store");
-  const routes = await import("./routes");
-  const selectors = await import("@/lib/data/selectors");
+  const [store, routes, selectors] = await loadModules();
   const redirects: string[] = [];
   /** What /app does right now: null while it waits or shows, or where it sends them. */
   function visitOwnerApp() {
@@ -83,6 +84,12 @@ async function app() {
 
 describe("leaving /my-chores after someone's roles change", () => {
   let storage: Map<string, string>;
+
+  // Transforms the modules once, so each test's time limit covers only the test. After this,
+  // app()'s reset only re-runs them, which takes milliseconds.
+  beforeAll(async () => {
+    await loadModules();
+  }, 30_000);
 
   beforeEach(() => {
     loadAppData.mockReset();
