@@ -2,7 +2,7 @@
 --
 -- Two test logins, both with the password "password123":
 --   test@rookpilot.dev     owns Elm Street house
---   partner@rookpilot.dev  shares Elm Street house, and owns Mom's house
+--   partner@rookpilot.dev  owns Mom's house, and is a member of Elm Street house (sees only the building, its rooms and people)
 
 -- Accounts
 insert into auth.users (

@@ -2,13 +2,14 @@
 -- Everything happens inside one transaction and is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(11);
 
 -- Keep real local data out of the results: only this test's people get reminders.
 update public.notification_settings set email_enabled = false;
 
 insert into auth.users (id, email, raw_user_meta_data) values
-  ('aaaaaaaa-0000-0000-0000-000000000041', 'robin@test.dev', '{"full_name": "Robin"}');
+  ('aaaaaaaa-0000-0000-0000-000000000041', 'robin@test.dev', '{"full_name": "Robin"}'),
+  ('aaaaaaaa-0000-0000-0000-000000000042', 'casey@test.dev', '{"full_name": "Casey"}');
 
 create function pg_temp.act_as(person uuid) returns void language sql as $$
   select set_config('role', 'authenticated', true),
@@ -25,6 +26,11 @@ insert into public.spaces (id, building_id, name) values ('cccccccc-0000-0000-00
 insert into public.items (id, building_id, space_id, name) values
   ('dddddddd-0000-0000-0000-000000000041', 'bbbbbbbb-0000-0000-0000-000000000041', 'cccccccc-0000-0000-0000-000000000041', 'Sink');
 insert into public.notification_settings (email_enabled, time_zone) values (true, 'America/Chicago');
+-- Casey is a member with reminders on, so hears about none of this.
+insert into public.building_members (building_id, user_id) values ('bbbbbbbb-0000-0000-0000-000000000041', 'aaaaaaaa-0000-0000-0000-000000000042');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000042');
+insert into public.notification_settings (email_enabled, time_zone) values (true, 'America/Chicago');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000041');
 
 insert into public.work (id, building_id, kind, title, status, planned_on, space_id, item_id)
 select id::uuid, 'bbbbbbbb-0000-0000-0000-000000000041', kind::public.work_kind, title, status::public.work_status,
@@ -51,6 +57,11 @@ select results_eq($$
 $$, $$
   values ('repair', 'Leaky sink', 'Sink', 'Kitchen', 'Robin house'), ('project', 'Paint kitchen', null, 'Kitchen', 'Robin house')
 $$, 'Today: in-progress projects and open repairs, with the room from the work or its item');
+select is_empty($$
+  select 1 from public.reminders_due('today') where user_id = 'aaaaaaaa-0000-0000-0000-000000000042'
+  union all select 1 from public.reminders_due('7_days') where user_id = 'aaaaaaaa-0000-0000-0000-000000000042'
+  union all select 1 from public.reminders_due('overdue') where user_id = 'aaaaaaaa-0000-0000-0000-000000000042'
+$$, 'A member hears nothing about the building''s projects and repairs');
 select is_empty($$ select 1 from public.reminders_due('today') where task in ('Deck idea', 'Garden plan') $$,
   'Ideas and plans get no reminders');
 select is_empty($$ select 1 from public.reminders_due('today') where task in ('Finished shed', 'Fixed window') $$,
