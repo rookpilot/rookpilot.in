@@ -19,6 +19,7 @@ import { createSettingsActions } from "../actions";
 import { BuildingForm } from "./building-form";
 import { ChatSettings } from "./chat-settings";
 import { Connections } from "./connections";
+import { Reminders } from "./reminders";
 import { ThemePicker } from "./theme-picker";
 
 export function SettingsView() {
@@ -82,6 +83,10 @@ export function SettingsView() {
 
       <Section title="Connections" description="Let Rookpilot use your Google apps.">
         <Connections />
+      </Section>
+
+      <Section title="Reminders" description="Get an email when a task is coming up, due, or overdue. One email per task each time.">
+        <Reminders />
       </Section>
 
       <Section title="Appearance">
