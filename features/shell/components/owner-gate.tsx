@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { PageLoading } from "@/components/page-loading";
-import { ownerAppArrival, type Roles } from "@/features/chores/routes";
+import { ownerAppArrival, ownerRoles } from "@/features/chores/routes";
 import { useAppData, useAppDataFailed } from "@/lib/data/store";
 
 /**
@@ -16,12 +16,7 @@ export function OwnerGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const data = useAppData();
   const failed = useAppDataFailed();
-  const roles: Roles = data
-    ? { status: "ready", ownsBuilding: data.buildings.length > 0, memberSomewhere: data.memberOf.length > 0 }
-    : failed
-      ? { status: "failed" }
-      : { status: "loading" };
-  const arrival = ownerAppArrival(roles);
+  const arrival = ownerAppArrival(ownerRoles(data, failed));
   const redirect = "redirect" in arrival ? arrival.redirect : null;
 
   useEffect(() => {

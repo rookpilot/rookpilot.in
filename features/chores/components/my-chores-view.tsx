@@ -16,6 +16,7 @@ import { MonthCalendar } from "@/features/schedule/components/month-calendar";
 import { WeekCalendar } from "@/features/schedule/components/week-calendar";
 import type { CalendarEvent } from "@/features/schedule/events";
 import { useCalendarView } from "@/hooks/use-calendar-view";
+import { reloadAppDataFresh } from "@/lib/data/store";
 import { visibleRange } from "@/lib/calendar";
 import { formatShortDate, fromISODate } from "@/lib/dates";
 import type { ISODate } from "@/lib/domain/models";
@@ -58,7 +59,10 @@ export function MyChoresView() {
   const redirect = "redirect" in arrival ? arrival.redirect : null;
 
   useEffect(() => {
-    if (redirect) router.replace(redirect);
+    if (!redirect) return;
+    // The owner app must decide from data at least as new as this, or changed roles could loop.
+    reloadAppDataFresh();
+    router.replace(redirect);
   }, [redirect, router]);
 
   if (!arrival.show) return <PageLoading label="Loading your chores" />;
