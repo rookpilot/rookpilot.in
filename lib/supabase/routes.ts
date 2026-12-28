@@ -1,10 +1,11 @@
 /** Pages that need a signed-in account. */
-const PRIVATE_PREFIXES = ["/app", "/onboarding"];
+const PRIVATE_PREFIXES = ["/app", "/onboarding", "/my-chores"];
 /** Pages only for signed-out people. */
 const AUTH_PAGES = ["/login", "/signup"];
 
 export const HOME_PATH = "/app";
 export const LOGIN_PATH = "/login";
+export const MY_CHORES_PATH = "/my-chores";
 export const ONBOARDING_PATH = "/onboarding";
 export const SIGNUP_PATH = "/signup";
 

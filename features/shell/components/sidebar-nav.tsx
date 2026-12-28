@@ -9,7 +9,7 @@ import { selectBuildingSummary } from "@/lib/data/selectors";
 import { cn } from "@/lib/utils";
 
 import { useCurrentBuilding } from "../hooks/use-current-building";
-import { isActive, NAV_GROUPS, type NavItem } from "../nav";
+import { isActive, MEMBER_NAV_GROUP, NAV_GROUPS, type NavItem } from "../nav";
 
 interface SidebarNavProps {
   /** Icons only, with names in tooltips. */
@@ -27,9 +27,11 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
     chores: building ? selectOverdueChores(current.data, building.id) : 0,
   };
 
+  const groups = current?.data.memberOf.length ? [...NAV_GROUPS, MEMBER_NAV_GROUP] : NAV_GROUPS;
+
   return (
     <nav aria-label="Main" className="flex flex-col gap-5">
-      {NAV_GROUPS.map((group) => (
+      {groups.map((group) => (
         <div key={group.label} className="flex flex-col gap-0.5">
           <p className={cn("group-label px-2.5 pb-1 transition-opacity", collapsed && "sr-only")}>{group.label}</p>
           {group.items.map((item) => (

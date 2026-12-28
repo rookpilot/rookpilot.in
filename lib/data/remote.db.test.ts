@@ -4,12 +4,15 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { toISODate } from "@/lib/dates";
-import type { Database } from "@/lib/supabase/database.types";
+import type { Database, Json } from "@/lib/supabase/database.types";
 import { getItemTemplate } from "@/lib/templates/items";
+
+import { loadMyChores } from "@/features/chores/my-chores-load";
 
 import { buildItems } from "./builders";
 import { attachmentPath, contactPhotoPath, uploadFile, type Bucket } from "./files";
 import { dataReducer, type DataAction } from "./reducer";
+import { choreToRow } from "./rows";
 import { loadAppData, persist } from "./remote";
 import type { AppData } from "./types";
 
@@ -326,7 +329,8 @@ describe.skipIf(!enabled)("chores in Supabase", () => {
 
   it("loads the people in the owner's buildings, with names", () => {
     expect(state.userId).toBe("11111111-1111-1111-1111-111111111111");
-    expect(state.people.filter((p) => p.buildingId === elm).map((p) => p.role).sort()).toEqual(["member", "owner"]);
+    // test owns Elm Street; partner and member are members there.
+    expect(state.people.filter((p) => p.buildingId === elm).map((p) => p.role).sort()).toEqual(["member", "member", "owner"]);
     expect(state.people.every((p) => p.name.length > 0)).toBe(true);
   });
 
@@ -371,5 +375,93 @@ describe.skipIf(!enabled)("chores in Supabase", () => {
     await reload();
     expect(state.chores.some((c) => c.id === choreId)).toBe(false);
     expect(turnsOf(state)).toEqual([]);
+  });
+});
+
+describe.skipIf(!enabled)("my chores in Supabase", () => {
+  const elm = "b0000000-0000-0000-0000-000000000001";
+  const moms = "b0000000-0000-0000-0000-000000000002";
+  const ownerId = "11111111-1111-1111-1111-111111111111"; // owns Elm Street
+  const partnerId = "22222222-2222-2222-2222-222222222222"; // a member of Elm Street, and owner of Mom's house
+  const memberId = "33333333-3333-3333-3333-333333333333"; // only a member of Elm Street
+  const elmChore = id(); // partner's, at Elm Street
+  const memberChore = id(); // member's, at Elm Street
+  const momsChore = id(); // partner's own, at Mom's house
+  const browserToday = toISODate(new Date());
+
+  let owner: SupabaseClient<Database>;
+  let partner: SupabaseClient<Database>;
+  let member: SupabaseClient<Database>;
+
+  async function signIn(email: string) {
+    const { url, key } = localEnv();
+    const client = createClient<Database>(url, key, { auth: { persistSession: false } });
+    const { error } = await client.auth.signInWithPassword({ email, password: "password123" });
+    if (error) throw new Error(`Sign in as ${email} failed (run npm run db:reset?): ${error.message}`);
+    return client;
+  }
+
+  /** A weekly chore, saved by the building's owner. */
+  async function saveChore(client: SupabaseClient<Database>, choreId: string, buildingId: string, assigneeId: string) {
+    const chore = { id: choreId, buildingId, title: "My chores test", notes: "", spaceId: null, assigneeId, repeat: { kind: "days" as const, count: 7 }, startsOn: browserToday, active: true };
+    const { error } = await client.rpc("save_chore", { chore: choreToRow(chore) as Json, p_today: browserToday });
+    if (error) throw error;
+  }
+
+  beforeAll(async () => {
+    owner = await signIn("test@rookpilot.dev");
+    partner = await signIn("partner@rookpilot.dev");
+    member = await signIn("member@rookpilot.dev");
+    await saveChore(owner, elmChore, elm, partnerId);
+    await saveChore(owner, memberChore, elm, memberId);
+    await saveChore(partner, momsChore, moms, partnerId);
+  });
+
+  afterAll(async () => {
+    await owner.from("chores").delete().in("id", [elmChore, memberChore]);
+    await partner.from("chores").delete().eq("id", momsChore);
+  });
+
+  it("gives a member only their own dates, in the buildings where they're a member", async () => {
+    const data = (await loadMyChores(member, browserToday))!;
+    expect(data).toMatchObject({ userId: memberId, ownsBuilding: false });
+    expect(data.buildings.map((b) => b.id)).toEqual([elm]);
+    expect(data.turns.length).toBeGreaterThan(0);
+    expect(data.turns.every((t) => t.assigneeId === memberId && t.buildingId === elm)).toBe(true);
+    expect(data.turns.some((t) => t.choreId === memberChore)).toBe(true);
+    expect(data.turns.some((t) => t.choreId === elmChore)).toBe(false);
+    expect(data.chores.some((c) => c.id === elmChore)).toBe(false);
+    expect(new Set(data.people.map((p) => p.userId))).toEqual(new Set([ownerId, partnerId, memberId]));
+  });
+
+  it("gives nothing from buildings the person owns, though they can read every date there", async () => {
+    const { data: all } = await owner.from("chore_turns").select("id").eq("building_id", elm);
+    expect(all?.length).toBeGreaterThan(0);
+    const data = (await loadMyChores(owner, browserToday))!;
+    expect(data).toMatchObject({ userId: ownerId, ownsBuilding: true, buildings: [], chores: [], turns: [], people: [] });
+  });
+
+  it("gives someone who is both only their chores in the member building", async () => {
+    const data = (await loadMyChores(partner, browserToday))!;
+    expect(data.ownsBuilding).toBe(true);
+    expect(data.buildings.map((b) => b.id)).toEqual([elm]);
+    expect(data.turns.some((t) => t.choreId === elmChore)).toBe(true);
+    expect(data.turns.some((t) => t.choreId === momsChore || t.buildingId === moms)).toBe(false);
+    expect(data.turns.some((t) => t.choreId === memberChore)).toBe(false);
+    expect(data.chores.every((c) => c.buildingId === elm)).toBe(true);
+    expect(data.turns.every((t) => t.assigneeId === partnerId)).toBe(true);
+    expect(data.people.every((p) => p.buildingId === elm)).toBe(true);
+  });
+
+  it("moves a handed-off date from the giver's list to the receiver's", async () => {
+    const before = (await loadMyChores(partner, browserToday))!;
+    const date = before.turns.find((t) => t.choreId === elmChore && !t.doneAt)!;
+    const { error } = await partner.rpc("hand_off_chore", { turn_id: date.id, to_user: memberId });
+    if (error) throw error;
+    const giver = (await loadMyChores(partner, browserToday))!;
+    const receiver = (await loadMyChores(member, browserToday))!;
+    expect(giver.turns.some((t) => t.id === date.id)).toBe(false);
+    expect(receiver.turns.find((t) => t.id === date.id)).toMatchObject({ assigneeId: memberId, handedFrom: partnerId, reassigned: true });
+    expect(receiver.chores.some((c) => c.id === elmChore)).toBe(true);
   });
 });

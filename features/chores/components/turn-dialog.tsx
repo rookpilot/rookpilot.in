@@ -11,6 +11,7 @@ import type { AppData } from "@/lib/data/types";
 import { describeRepeat, type Person } from "@/lib/domain/chore";
 
 import { personName, type TurnEntry } from "../events";
+import { PersonButtons } from "./person-buttons";
 
 interface TurnDialogProps {
   entry: TurnEntry | null;
@@ -54,15 +55,11 @@ function TurnDetails({ entry, data, people, onClose, onComplete, onReopen, onHan
             {when}. Who should do it? This changes only this date.
           </DialogDescription>
         </DialogHeader>
-        {others.length === 0 && <p className="text-sm text-muted-foreground">Nobody else is in this building yet.</p>}
-        <ul className="flex flex-col gap-1">
-          {others.map((person) => (
-            <li key={person.userId}>
-              <Button variant="outline" className="w-full justify-start" onClick={act(() => onHandOff(person.userId))}>
-                @{name(person.userId) === "You" ? `${person.name} (you)` : person.name}
-              </Button>
-            </li>
-          ))}
+        <PersonButtons
+          people={others}
+          label={(person) => (name(person.userId) === "You" ? `${person.name} (you)` : person.name)}
+          onPick={(person) => act(() => onHandOff(person.userId))()}
+        >
           {turn.assigneeId && (
             <li>
               <Button variant="outline" className="w-full justify-start" onClick={act(() => onHandOff(null))}>
@@ -70,7 +67,7 @@ function TurnDetails({ entry, data, people, onClose, onComplete, onReopen, onHan
               </Button>
             </li>
           )}
-        </ul>
+        </PersonButtons>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setReassigning(false)}>
             Back

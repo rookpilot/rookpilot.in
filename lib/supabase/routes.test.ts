@@ -6,6 +6,7 @@ describe("authRedirect", () => {
   it("sends signed-out people from private pages to log in, remembering where they were going", () => {
     expect(authRedirect("/app/schedule", "?view=week", false)).toBe("/login?next=%2Fapp%2Fschedule%3Fview%3Dweek");
     expect(authRedirect("/onboarding", "", false)).toBe("/login?next=%2Fonboarding");
+    expect(authRedirect("/my-chores", "?view=month", false)).toBe("/login?next=%2Fmy-chores%3Fview%3Dmonth");
   });
 
   it("sends signed-in people away from log in and sign up", () => {
@@ -20,6 +21,8 @@ describe("authRedirect", () => {
 
   it("lets everything else through", () => {
     expect(authRedirect("/app", "", true)).toBeNull();
+    expect(authRedirect("/my-chores", "", true)).toBeNull();
+    expect(authRedirect("/my-chores-old", "", false)).toBeNull();
     expect(authRedirect("/login", "", false)).toBeNull();
     expect(authRedirect("/auth/callback", "?code=x", false)).toBeNull();
     expect(authRedirect("/applications", "", false)).toBeNull();

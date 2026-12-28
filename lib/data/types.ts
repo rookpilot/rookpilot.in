@@ -18,6 +18,8 @@ export interface AppData {
   people: Person[];
   /** Who's signed in, or null before anyone is. */
   userId: string | null;
+  /** Buildings where the person is a member, not an owner. Their chores there are on /my-chores. */
+  memberOf: string[];
   currentBuildingId: string | null;
   /** The date the data was loaded, used for due-date math. */
   today: ISODate;
