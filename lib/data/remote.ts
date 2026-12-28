@@ -40,11 +40,29 @@ async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
-/** Everything the signed-in person can see. The access rules decide which rows those are. */
+/** The buildings the signed-in person owns. */
+async function ownedBuildingIds(supabase: Client): Promise<string[]> {
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub;
+  if (!userId) return [];
+  const rows = await readAll((from, to) =>
+    supabase.from("building_members").select("building_id").eq("user_id", userId).eq("role", "owner").order("building_id").range(from, to),
+  );
+  return rows.map((row) => row.building_id);
+}
+
+/**
+ * Everything the signed-in person manages: the buildings they own, and what's in them. The access
+ * rules decide the rest, but members can also read the building and its rooms, so those two are
+ * filtered to owned buildings here.
+ */
 export async function loadAppData(supabase: Client, today: ISODate): Promise<Omit<AppData, "currentBuildingId">> {
+  const owned = await ownedBuildingIds(supabase);
   const [buildings, spaces, items, schedules, logs, work, contacts, attachments] = await Promise.all([
-    readAll((from, to) => supabase.from("buildings").select("*").order("created_at").order("id").range(from, to)),
-    readAll((from, to) => supabase.from("spaces").select("*").order("sort_order").order("created_at").order("id").range(from, to)),
+    readAll((from, to) => supabase.from("buildings").select("*").in("id", owned).order("created_at").order("id").range(from, to)),
+    readAll((from, to) =>
+      supabase.from("spaces").select("*").in("building_id", owned).order("sort_order").order("created_at").order("id").range(from, to),
+    ),
     readAll((from, to) => supabase.from("items").select("*").order("created_at").order("id").range(from, to)),
     readAll((from, to) => supabase.from("schedules").select("*").order("created_at").order("id").range(from, to)),
     readAll((from, to) => supabase.from("log_entries").select("*, log_entry_contacts(contact_id)").order("created_at").order("id").range(from, to)),

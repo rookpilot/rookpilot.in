@@ -173,6 +173,7 @@ describe.skipIf(!enabled)("files in Supabase Storage", () => {
   const dana = "c0000000-0000-0000-0000-000000000001"; // test's contact, tagged on Elm Street's repair
   const priya = "c0000000-0000-0000-0000-000000000002"; // test's contact, not tagged anywhere
   const ownerId = "11111111-1111-1111-1111-111111111111";
+  const partnerId = "22222222-2222-2222-2222-222222222222"; // a member of Elm Street, and owner of Mom's house
   const file = () => new Blob(["%PDF-1.4 test"], { type: "application/pdf" });
   const photo = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" });
 
@@ -207,26 +208,54 @@ describe.skipIf(!enabled)("files in Supabase Storage", () => {
     for (const { bucket, path, client } of uploaded) await client().storage.from(bucket).remove([path]);
   });
 
-  it("shares a building's files with its members only", async () => {
+  /** Makes partner a second owner of Elm Street for `run`, then a member again. */
+  async function asSecondOwner(run: () => Promise<void>) {
+    const setRole = async (role: "owner" | "member") => {
+      const { error } = await owner.from("building_members").update({ role }).eq("building_id", elm).eq("user_id", partnerId);
+      if (error) throw error;
+    };
+    await setRole("owner");
+    try {
+      await run();
+    } finally {
+      await setRole("member");
+    }
+  }
+
+  it("loads only the buildings the person owns, not ones they're a member of", async () => {
+    const data = await loadAppData(partner, today);
+    expect(data.buildings.map((b) => b.id)).toEqual([moms]);
+    expect(new Set(data.spaces.map((s) => s.buildingId))).toEqual(new Set([moms]));
+    expect(data.items.every((i) => i.buildingId === moms)).toBe(true);
+  });
+
+  it("shares a building's files with its owners only", async () => {
     const elmFile = attachmentPath(elm, id(), "Garage receipt.pdf");
     const momsFile = attachmentPath(moms, id(), "Furnace manual.pdf");
     await put(owner, "attachments", elmFile, file());
     await put(partner, "attachments", momsFile, file());
 
-    expect(await canRead(partner, "attachments", elmFile)).toBe(true);
+    expect(await canRead(partner, "attachments", elmFile)).toBe(false);
+    await expect(uploadFile(partner, "attachments", attachmentPath(elm, id(), "member.pdf"), file(), "application/pdf")).rejects.toThrow();
     expect(await canRead(owner, "attachments", momsFile)).toBe(false);
     await expect(uploadFile(owner, "attachments", attachmentPath(moms, id(), "sneaky.pdf"), file(), "application/pdf")).rejects.toThrow();
+    await asSecondOwner(async () => {
+      expect(await canRead(partner, "attachments", elmFile)).toBe(true);
+    });
   });
 
-  it("shows a contact's photo only where the contact is shared", async () => {
+  it("shows a contact's photo only to owners of a building where it's tagged", async () => {
     const danaPhoto = contactPhotoPath(ownerId, dana, id());
     const priyaPhoto = contactPhotoPath(ownerId, priya, id());
     await put(owner, "contact-photos", danaPhoto, photo());
     await put(owner, "contact-photos", priyaPhoto, photo());
 
-    expect(await canRead(partner, "contact-photos", danaPhoto)).toBe(true);
-    expect(await canRead(partner, "contact-photos", priyaPhoto)).toBe(false);
-    await expect(uploadFile(partner, "contact-photos", contactPhotoPath(ownerId, dana, id()), photo(), "image/jpeg")).rejects.toThrow();
+    expect(await canRead(partner, "contact-photos", danaPhoto)).toBe(false);
+    await asSecondOwner(async () => {
+      expect(await canRead(partner, "contact-photos", danaPhoto)).toBe(true);
+      expect(await canRead(partner, "contact-photos", priyaPhoto)).toBe(false);
+      await expect(uploadFile(partner, "contact-photos", contactPhotoPath(ownerId, dana, id()), photo(), "image/jpeg")).rejects.toThrow();
+    });
   });
 
   it("saves a file's row, and deleting it removes the stored file", async () => {

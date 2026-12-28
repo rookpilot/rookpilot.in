@@ -45,11 +45,23 @@ async function answerCard(supabase: Client, input: unknown) {
 type ChatRow = { id: string; building_id: string; title: string };
 
 /**
- * A Supabase client for `userId` (or signed out), who can see the building or not, with their saved
- * chat level. `chats` holds the rows saved to the past chats list.
+ * A Supabase client for `userId` (or signed out), with their role in the building (or none) and their
+ * saved chat level. `chats` holds the rows saved to the past chats list.
  */
-function fakeSupabase({ userId = "user-1" as string | null, seesBuilding = true, confirmMode = "sometimes" } = {}) {
-  const rows: Record<string, unknown> = { buildings: seesBuilding ? { id: "x" } : null, profiles: { confirm_mode: confirmMode } };
+function fakeSupabase({ userId = "user-1" as string | null, role = "owner" as "owner" | "member" | null, confirmMode = "sometimes" } = {}) {
+  const rows: Record<string, (filters: Record<string, unknown>) => unknown> = {
+    // The person's one row in the building, returned only if it matches every filter, like the real query.
+    building_members: (filters) => {
+      const row: Record<string, unknown> | null = role && { building_id: filters.building_id, user_id: userId, role };
+      return row && Object.entries(filters).every(([column, value]) => row[column] === value) ? row : null;
+    },
+    profiles: () => ({ confirm_mode: confirmMode }),
+    google_connections: () => null,
+  };
+  const query = (table: string, filters: Record<string, unknown> = {}) => ({
+    eq: (column: string, value: unknown) => query(table, { ...filters, [column]: value }),
+    maybeSingle: async () => ({ data: rows[table]?.(filters) ?? null }),
+  });
   const chats: ChatRow[] = [];
   const chatsTable = {
     update: () => ({ eq: (_column: string, id: string) => ({ select: async () => ({ data: chats.filter((chat) => chat.id === id), error: null }) }) }),
@@ -61,7 +73,7 @@ function fakeSupabase({ userId = "user-1" as string | null, seesBuilding = true,
   const client = {
     auth: { getClaims: async () => ({ data: userId ? { claims: { sub: userId } } : null }) },
     from: (table: string) =>
-      table === "chats" ? chatsTable : { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: rows[table] }) }) }) },
+      table === "chats" ? chatsTable : { select: () => query(table) },
   } as unknown as Client;
   return Object.assign(client, { chats });
 }
@@ -114,10 +126,20 @@ describe("chat", () => {
     expect(turn).toEqual({ kind: "error", message: "There's nothing waiting for an answer." });
   });
 
-  it("refuses people who are signed out, or can't see the building, without calling Claude", async () => {
+  it("refuses people who are signed out, or not in the building, without calling Claude", async () => {
     const chat = { ...conversation(), text: "hi" };
     expect(await sendMessage(fakeSupabase({ userId: null }), chat)).toMatchObject({ kind: "error", message: expect.stringContaining("signed out") });
-    expect(await sendMessage(fakeSupabase({ seesBuilding: false }), chat)).toEqual({ kind: "error", message: "That building wasn't found." });
+    expect(await sendMessage(fakeSupabase({ role: null }), chat)).toEqual({ kind: "error", message: "That building wasn't found." });
+    expect(callClaude).not.toHaveBeenCalled();
+  });
+
+  it("refuses a member, who can see the building but doesn't own it", async () => {
+    const member = fakeSupabase({ role: "member" });
+    const refused = { kind: "error", message: "That building wasn't found." };
+    expect(await sendMessage(member, { ...conversation(), text: "hi" })).toEqual(refused);
+    expect(await answerCard(member, { ...conversation(), decisions: { toolu_0: { action: "confirm" } } })).toEqual(refused);
+    expect(await loadChat(member, conversation())).toEqual(refused);
+    expect(member.chats).toHaveLength(0);
     expect(callClaude).not.toHaveBeenCalled();
   });
 
@@ -212,8 +234,8 @@ describe("chat", () => {
     expect(supabase.chats).toEqual([{ id: chat.threadId, building_id: buildingId, title: "hello there" }]);
   });
 
-  it("doesn't list the chat when the person can't see the building", async () => {
-    const supabase = fakeSupabase({ seesBuilding: false });
+  it("doesn't list the chat when the person isn't in the building", async () => {
+    const supabase = fakeSupabase({ role: null });
     await sendMessage(supabase, { ...conversation(), text: "hello" });
     expect(supabase.chats).toEqual([]);
   });
@@ -262,7 +284,7 @@ describe("loadChat", () => {
   it("refuses when signed out or the building isn't theirs", async () => {
     const chat = { threadId: crypto.randomUUID(), buildingId };
     expect((await loadChat(fakeSupabase({ userId: null }), chat)).kind).toBe("error");
-    expect((await loadChat(fakeSupabase({ seesBuilding: false }), chat)).kind).toBe("error");
+    expect((await loadChat(fakeSupabase({ role: null }), chat)).kind).toBe("error");
     expect((await loadChat(fakeSupabase(), { threadId: "nope", buildingId })).kind).toBe("error");
   });
 });

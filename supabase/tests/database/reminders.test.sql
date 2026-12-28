@@ -2,16 +2,17 @@
 -- Everything happens inside one transaction and is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(21);
 
 -- Keep real local data out of the results: only this test's people get reminders.
 update public.notification_settings set email_enabled = false;
 
--- Alex owns a house and adds Sam. Kim is a stranger.
+-- Alex owns a house with Sam as a second owner and Jo as a member. Kim is a stranger.
 insert into auth.users (id, email, raw_user_meta_data) values
   ('aaaaaaaa-0000-0000-0000-000000000031', 'alex@test.dev', '{"full_name": "Alex"}'),
   ('aaaaaaaa-0000-0000-0000-000000000032', 'sam@test.dev', '{"full_name": "Sam"}'),
-  ('aaaaaaaa-0000-0000-0000-000000000033', 'kim@test.dev', '{"full_name": "Kim"}');
+  ('aaaaaaaa-0000-0000-0000-000000000033', 'kim@test.dev', '{"full_name": "Kim"}'),
+  ('aaaaaaaa-0000-0000-0000-000000000034', 'jo@test.dev', '{"full_name": "Jo"}');
 
 create function pg_temp.act_as(person uuid) returns void language sql as $$
   select set_config('role', 'authenticated', true),
@@ -26,7 +27,9 @@ $$;
 -- Alex's house, with a furnace in the basement and its tasks at different points.
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000031');
 insert into public.buildings (id, name, type) values ('bbbbbbbb-0000-0000-0000-000000000031', 'Alex house', 'house');
-insert into public.building_members (building_id, user_id) values ('bbbbbbbb-0000-0000-0000-000000000031', 'aaaaaaaa-0000-0000-0000-000000000032');
+insert into public.building_members (building_id, user_id, role) values
+  ('bbbbbbbb-0000-0000-0000-000000000031', 'aaaaaaaa-0000-0000-0000-000000000032', 'owner'),
+  ('bbbbbbbb-0000-0000-0000-000000000031', 'aaaaaaaa-0000-0000-0000-000000000034', 'member');
 insert into public.spaces (id, building_id, name) values ('cccccccc-0000-0000-0000-000000000031', 'bbbbbbbb-0000-0000-0000-000000000031', 'Basement');
 insert into public.items (id, building_id, space_id, name) values
   ('dddddddd-0000-0000-0000-000000000031', 'bbbbbbbb-0000-0000-0000-000000000031', 'cccccccc-0000-0000-0000-000000000031', 'Furnace');
@@ -42,7 +45,7 @@ from (values
   ('eeeeeeee-0000-0000-0000-000000000006', 'Far off', 20, true)           -- not close yet
 ) as t (id, title, days, active);
 
--- Settings: Alex wants everything, Sam only "due today", Kim everything (but has no buildings).
+-- Settings: Alex wants everything, Sam only "due today", Kim and Jo everything (Kim has no buildings, Jo is only a member).
 select lives_ok($$
   insert into public.notification_settings (email_enabled, time_zone) values (true, 'America/Los_Angeles')
 $$, 'People can turn on their own reminders');
@@ -59,6 +62,8 @@ select is((select count(*)::int from public.notification_settings), 1, 'People o
 
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000033');
 insert into public.notification_settings (email_enabled) values (true);
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000034');
+insert into public.notification_settings (email_enabled, time_zone) values (true, 'America/Los_Angeles');
 
 -- Signed-in people can't run the query or write the log.
 select throws_ok($$ select * from public.reminders_due('today') $$, '42501', null,
@@ -82,7 +87,7 @@ select results_eq($$
   select user_id, task from public.reminders_due('today') order by user_id
 $$, $$
   values ('aaaaaaaa-0000-0000-0000-000000000031'::uuid, 'Check pilot'), ('aaaaaaaa-0000-0000-0000-000000000032'::uuid, 'Check pilot')
-$$, 'Today: everyone in the building who wants it hears about tasks due today');
+$$, 'Today: every owner of the building who wants it hears about tasks due today');
 select results_eq($$
   select task, days_until from public.reminders_due('overdue')
 $$, $$ values ('Clean vents', -2) $$, 'Overdue: only tasks that went overdue in the last week');
@@ -90,6 +95,11 @@ select is_empty($$ select 1 from public.reminders_due('7_days') where task in ('
   'Paused tasks and tasks far off are left out');
 select is_empty($$ select 1 from public.reminders_due('today') where user_id = 'aaaaaaaa-0000-0000-0000-000000000033' $$,
   'People hear nothing about buildings they are not in');
+select is_empty($$
+  select 1 from public.reminders_due('7_days') where user_id = 'aaaaaaaa-0000-0000-0000-000000000034'
+  union all select 1 from public.reminders_due('today') where user_id = 'aaaaaaaa-0000-0000-0000-000000000034'
+  union all select 1 from public.reminders_due('overdue') where user_id = 'aaaaaaaa-0000-0000-0000-000000000034'
+$$, 'A member hears nothing about the building''s timers');
 select is_empty($$ select 1 from public.reminders_due('weekly') $$, 'An unknown milestone finds nothing');
 
 -- Sending: the edge function claims a reminder by logging it first.

@@ -155,21 +155,22 @@ function toolResults(messages: Message[]): ToolResult[] {
   return results;
 }
 
-/** Checks the person is signed in and can see the building, then builds the graph's config. */
+/** Checks the person is signed in and owns the building, then builds the graph's config. */
 async function configFor(supabase: Client, input: Conversation): Promise<Config | ChatTurn> {
   // The route can be called directly, so this can't rely on the page having checked.
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub;
   if (!userId) return error("You're signed out. Sign in again to keep chatting.");
 
-  const [{ data: building }, { data: profile }, { data: google }] = await Promise.all([
-    supabase.from("buildings").select("id").eq("id", input.buildingId).maybeSingle(),
+  const [{ data: ownerRow }, { data: profile }, { data: google }] = await Promise.all([
+    // Owners only: members can see the building too, but not its records.
+    supabase.from("building_members").select("building_id").eq("building_id", input.buildingId).eq("user_id", userId).eq("role", "owner").maybeSingle(),
     // Their chat settings. Read here, not sent by the chat, so they always match what's saved.
     supabase.from("profiles").select("confirm_mode").eq("id", userId).maybeSingle(),
     // Which Google apps they've connected (never the token), so the agent only gets those tools.
     supabase.from("google_connections").select("scopes, status").eq("user_id", userId).maybeSingle(),
   ]);
-  if (!building) return error("That building wasn't found.");
+  if (!ownerRow) return error("That building wasn't found.");
 
   return {
     // The thread is tied to the person, so nobody can pick up someone else's conversation.

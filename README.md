@@ -57,9 +57,9 @@ After a reset, two test logins exist (password `password123`):
 | Login | Sees |
 | --- | --- |
 | `test@rookpilot.dev` | Elm Street house, which they own |
-| `partner@rookpilot.dev` | Elm Street house as a member, plus Mom's house, which they own |
+| `partner@rookpilot.dev` | Owns Mom's house, and is a member of Elm Street house (so the app shows only Mom's house) |
 
-Access rules, in short: you see a building only if you're one of its members, and everything inside it follows the building. Contacts belong to whoever added them; other members see a contact only where it's tagged on that building's work or history.
+Access rules, in short: each person in a building is an `owner` or a `member`. Owners can see and change everything in the building, and a building always keeps at least one owner. Members (who will only see their own chores) can see just the building, its rooms, and who else is in it; they can't change them. Contacts belong to whoever added them; other owners see a contact only where it's tagged on that building's work or history. The app and the assistant load only the buildings you own.
 
 ### Files
 
@@ -67,8 +67,8 @@ Two private Storage buckets. A file's folders decide who can reach it, with the 
 
 | Bucket | Path | Who |
 | --- | --- | --- |
-| `contact-photos` | `<owner id>/<contact id>/<file>.jpg` | The owner, plus members of buildings where the contact is tagged |
-| `attachments` | `<building id>/<attachment id>/<file name>` | Members of the building |
+| `contact-photos` | `<owner id>/<contact id>/<file>.jpg` | Whoever added the contact, plus owners of buildings where it's tagged |
+| `attachments` | `<building id>/<attachment id>/<file name>` | Owners of the building |
 
 Files show through links that expire after an hour (`hooks/use-signed-url.ts`). Each attachment also has a row in `attachments` with its name, type, and size. Deleting something deletes its files too: the database removes the rows, and the app removes the stored files (`lib/data/remote.ts`). Contact photos are shrunk to 256px and big photos to 2400px before upload. Attachments can be photos or PDFs up to 25 MB.
 

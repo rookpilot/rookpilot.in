@@ -2,9 +2,9 @@
 -- Everything happens inside one transaction and is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(14);
 
--- Alex owns a house and adds Sam. Kim is a stranger.
+-- Alex owns a house and adds Sam as a member. Kim is a stranger.
 insert into auth.users (id, email, raw_user_meta_data) values
   ('aaaaaaaa-0000-0000-0000-000000000021', 'alex@test.dev', '{"full_name": "Alex"}'),
   ('aaaaaaaa-0000-0000-0000-000000000022', 'sam@test.dev', '{"full_name": "Sam"}'),
@@ -21,7 +21,7 @@ insert into public.building_members (building_id, user_id) values ('bbbbbbbb-000
 
 select lives_ok($$
   insert into public.chats (id, building_id, title) values ('cccccccc-0000-0000-0000-000000000021', 'bbbbbbbb-0000-0000-0000-000000000021', 'Add a fire pit')
-$$, 'A member can start a chat');
+$$, 'An owner can start a chat');
 select is((select user_id from public.chats where id = 'cccccccc-0000-0000-0000-000000000021'),
   'aaaaaaaa-0000-0000-0000-000000000021'::uuid, 'A new chat belongs to whoever started it');
 select lives_ok($$
@@ -43,6 +43,16 @@ $$, 'Someone else cannot delete your chat');
 select throws_ok($$
   insert into public.chats (user_id, building_id, title) values ('aaaaaaaa-0000-0000-0000-000000000021', 'bbbbbbbb-0000-0000-0000-000000000021', 'Pretend')
 $$, '42501', null, 'You cannot start a chat as someone else');
+select throws_ok($$
+  insert into public.chats (building_id, title) values ('bbbbbbbb-0000-0000-0000-000000000021', 'My own chat')
+$$, '42501', null, 'A member cannot start a chat');
+
+-- A chat of Sam's in the building, made here as the server, stays out of reach.
+reset role;
+insert into public.chats (id, user_id, building_id, title)
+values ('cccccccc-0000-0000-0000-000000000022', 'aaaaaaaa-0000-0000-0000-000000000022', 'bbbbbbbb-0000-0000-0000-000000000021', 'Old chat');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000022');
+select is_empty($$ select id from public.chats $$, 'A member cannot read their own chats in the building');
 
 -- Kim can't start a chat in a building they don't belong to.
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000023');
