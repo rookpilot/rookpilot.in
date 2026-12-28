@@ -1,0 +1,50 @@
+// supabase/functions/_shared/reminders/send.ts
+// sendMessage: sends one reminder on every channel the person turned on.
+// Each channel = how to format + how to send. Adding Slack later = one entry.
+
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { sendEmail } from "./channels/email.ts";
+import { emailTemplate } from "./templates.ts";
+import type { Channel, DueReminder, Milestone } from "./types.ts";
+
+type Send = (milestone: Milestone, r: DueReminder, idempotencyKey: string) => Promise<string>;
+
+const CHANNELS: Record<Channel, Send> = {
+  email: (milestone, r, key) => sendEmail(r.email, emailTemplate(milestone, r), key),
+  // slack:    (milestone, r, key) => sendSlack(r.slack_webhook, slackTemplate(milestone, r)),
+  // sms:      (milestone, r, key) => sendSms(r.phone, headline(milestone, r)),
+};
+
+export type SendResult = { channel: Channel; ok: boolean; skipped?: boolean; error?: string };
+
+export async function sendMessage(db: SupabaseClient, milestone: Milestone, r: DueReminder): Promise<SendResult[]> {
+  const results: SendResult[] = [];
+
+  for (const channel of r.channels) {
+    const send = CHANNELS[channel];
+    if (!send) continue;
+    const row = { user_id: r.user_id, schedule_id: r.schedule_id, milestone, due_on: r.due_on, channel };
+
+    // 1. Claim it first. The log's unique key means a rerun (or a slow
+    //    overlapping run) can't send the same reminder twice.
+    const { error: claimError } = await db.from("notification_log").insert(row);
+    if (claimError) {
+      const duplicate = claimError.code === "23505";
+      results.push({ channel, ok: duplicate, skipped: duplicate, error: duplicate ? undefined : claimError.message });
+      continue;
+    }
+
+    // 2. Send. One channel failing doesn't stop the others.
+    try {
+      const key = [r.user_id, r.schedule_id, milestone, r.due_on, channel].join(":");
+      const providerId = await send(milestone, r, key);
+      await db.from("notification_log").update({ provider_id: providerId }).match(row);
+      results.push({ channel, ok: true });
+    } catch (error) {
+      // 3. Free the claim, so the next run tries again.
+      await db.from("notification_log").delete().match(row);
+      results.push({ channel, ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return results;
+}
