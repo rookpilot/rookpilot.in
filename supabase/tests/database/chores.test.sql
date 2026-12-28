@@ -2,7 +2,7 @@
 -- Everything happens inside one transaction and is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(57);
+select plan(64);
 
 -- Today, as the database sees it.
 select (now() at time zone 'utc')::date as t \gset
@@ -51,11 +51,12 @@ select is(private.is_chore_repeat(r::jsonb), false, 'Refused: ' || r) from (valu
 ) as v (r);
 select is(private.is_chore_repeat(null), false, 'Refused: a missing value');
 
--- 3. Saving chores. Alex owns two houses, Sam is a member of the first, Kim is a stranger.
+-- 3. Saving chores. Alex owns two houses, Sam and Dee are members of the first, Kim is a stranger.
 insert into auth.users (id, email, raw_user_meta_data) values
   ('aaaaaaaa-0000-0000-0000-000000000061', 'alex@test.dev', '{"full_name": "Alex"}'),
   ('aaaaaaaa-0000-0000-0000-000000000062', 'sam@test.dev', '{"full_name": "Sam"}'),
-  ('aaaaaaaa-0000-0000-0000-000000000063', 'kim@test.dev', '{"full_name": "Kim"}');
+  ('aaaaaaaa-0000-0000-0000-000000000063', 'kim@test.dev', '{"full_name": "Kim"}'),
+  ('aaaaaaaa-0000-0000-0000-000000000064', 'dee@test.dev', '{"full_name": "Dee"}');
 
 create function pg_temp.act_as(person uuid) returns void language sql as $$
   select set_config('role', 'authenticated', true),
@@ -66,7 +67,9 @@ select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000061');
 insert into public.buildings (id, name, type) values
   ('bbbbbbbb-0000-0000-0000-000000000061', 'Alex house', 'house'),
   ('bbbbbbbb-0000-0000-0000-000000000062', 'Cabin', 'house');
-insert into public.building_members (building_id, user_id) values ('bbbbbbbb-0000-0000-0000-000000000061', 'aaaaaaaa-0000-0000-0000-000000000062');
+insert into public.building_members (building_id, user_id) values
+  ('bbbbbbbb-0000-0000-0000-000000000061', 'aaaaaaaa-0000-0000-0000-000000000062'),
+  ('bbbbbbbb-0000-0000-0000-000000000061', 'aaaaaaaa-0000-0000-0000-000000000064');
 insert into public.spaces (id, building_id, name) values
   ('cccccccc-0000-0000-0000-000000000061', 'bbbbbbbb-0000-0000-0000-000000000061', 'Kitchen'),
   ('cccccccc-0000-0000-0000-000000000062', 'bbbbbbbb-0000-0000-0000-000000000062', 'Cabin porch');
@@ -84,10 +87,29 @@ returns table (due_on date, assignee_id uuid, reassigned boolean) language sql a
   where chore_id = 'dddddddd-0000-0000-0000-000000000061' and due_on >= due_from and (done is null or (done_at is not null) = done)
   order by due_on;
 $$;
+-- The ids of its open dates from a day on that aren't handed off.
+create function pg_temp.ids(due_from date) returns uuid[] language sql as $$
+  select array(select id from public.chore_turns
+    where chore_id = 'dddddddd-0000-0000-0000-000000000061' and due_on >= due_from and done_at is null and not reassigned order by due_on);
+$$;
+-- Another chore in Alex's house, and its open turns.
+create function pg_temp.chore(id uuid, starts_on date, repeat jsonb, assignee uuid default 'aaaaaaaa-0000-0000-0000-000000000061') returns jsonb language sql as $$
+  select jsonb_build_object('id', id, 'building_id', 'bbbbbbbb-0000-0000-0000-000000000061', 'title', 'Chore',
+    'assignee_id', assignee, 'repeat', repeat, 'starts_on', starts_on);
+$$;
+create function pg_temp.open_turns(target uuid)
+returns table (id uuid, due_on date, assignee_id uuid, handed_from uuid, reassigned boolean) language sql as $$
+  select id, due_on, assignee_id, handed_from, reassigned from public.chore_turns where chore_id = target and done_at is null order by due_on;
+$$;
 
 select is(public.save_chore(pg_temp.daily(:'t'), :'t'), 'dddddddd-0000-0000-0000-000000000061'::uuid, 'An owner can save a chore');
 select is((select count(*)::int from pg_temp.turns()), 57, 'Saving makes 8 weeks of turns, today through 56 days out');
 select is((select max(due_on) from pg_temp.turns()), :'t'::date + 56, 'The last turn is 56 days out');
+
+-- Editing only the words keeps every turn, so its id stays the same.
+select pg_temp.ids(:'t') as ids_before \gset
+select public.save_chore(pg_temp.daily(:'t') || '{"title": "Dishes and pans", "notes": "Hand wash the knives."}', :'t');
+select is(pg_temp.ids(:'t'), :'ids_before'::uuid[], 'Editing only the title and notes keeps the same turns');
 
 -- A turn from before today, one finished, and one handed to Sam.
 reset role;
@@ -98,6 +120,7 @@ select public.complete_chore((select id from public.chore_turns where due_on = :
 select public.hand_off_chore((select id from public.chore_turns where due_on = :'t'::date + 2), 'aaaaaaaa-0000-0000-0000-000000000062');
 
 -- Changing the days to only the weekday of 4 days out.
+select id as fits_id from public.chore_turns where chore_id = 'dddddddd-0000-0000-0000-000000000061' and due_on = :'t'::date + 4 \gset
 select public.save_chore(pg_temp.daily(:'t', repeat => jsonb_build_object(
   'kind', 'weekly', 'count', 1, 'weekdays', jsonb_build_array(extract(dow from :'t'::date + 4)::int))), :'t');
 select is((select count(*)::int from pg_temp.turns() where due_on in (:'t'::date - 3, :'t'::date + 1, :'t'::date + 2)), 3,
@@ -106,8 +129,11 @@ select is_empty(format($$ select 1 from pg_temp.turns(%L, false) where extract(d
   :'t', :'t', :'t'), 'The other open turns follow the new days');
 select is((select count(*)::int from pg_temp.turns(:'t', false) where due_on <> :'t'::date + 2), 8,
   'One turn a week for the next 8 weeks');
+select is((select id from public.chore_turns where chore_id = 'dddddddd-0000-0000-0000-000000000061' and due_on = :'t'::date + 4), :'fits_id'::uuid,
+  'A date that still fits keeps its id');
 
--- Giving the chore to Sam changes the open turns only.
+-- Giving the chore to Sam changes the open turns only, and keeps their ids.
+select pg_temp.ids(:'t') as ids_open \gset
 select public.save_chore(pg_temp.daily(:'t', 'aaaaaaaa-0000-0000-0000-000000000062'), :'t');
 select is((select assignee_id from pg_temp.turns(done => true)), 'aaaaaaaa-0000-0000-0000-000000000061'::uuid,
   'A finished turn keeps who it was for');
@@ -117,6 +143,8 @@ select is((select reassigned from pg_temp.turns() where due_on = :'t'::date + 2)
   'A turn handed to Sam is no longer handed off once the chore is Sam''s');
 select is((select assignee_id from pg_temp.turns() where due_on = :'t'::date - 3), 'aaaaaaaa-0000-0000-0000-000000000061'::uuid,
   'A past turn stays as it was');
+select is((select count(*)::int from public.chore_turns where id = any (:'ids_open'::uuid[]) and assignee_id = 'aaaaaaaa-0000-0000-0000-000000000062'),
+  8, 'The open dates keep their ids and go to Sam');
 
 -- Pausing and resuming.
 select public.save_chore(pg_temp.daily(:'t', active => false), :'t');
@@ -135,6 +163,38 @@ select results_eq($$ select due_on from pg_temp.turns(done => false) $$, format(
 select public.save_chore(pg_temp.daily(:'t'::date - 2, repeat => '{"kind": "once"}'), :'t');
 select results_eq($$ select due_on from pg_temp.turns(done => false) $$, format($$ values (%L::date - 2) $$, :'t'),
   'A one-time chore can be set on a date that has passed');
+
+-- A one-time chore only ever has one open turn, even after a hand-off.
+select public.save_chore(pg_temp.chore('dddddddd-0000-0000-0000-000000000062', :'t'::date + 5, '{"kind": "once"}'), :'t');
+select public.hand_off_chore((select id from public.chore_turns where chore_id = 'dddddddd-0000-0000-0000-000000000062'), 'aaaaaaaa-0000-0000-0000-000000000062');
+select public.save_chore(pg_temp.chore('dddddddd-0000-0000-0000-000000000062', :'t'::date + 8, '{"kind": "once"}'), :'t');
+select results_eq($$ select due_on, assignee_id, reassigned from pg_temp.open_turns('dddddddd-0000-0000-0000-000000000062') $$,
+  format($$ values (%L::date + 8, 'aaaaaaaa-0000-0000-0000-000000000061'::uuid, false) $$, :'t'),
+  'Moving a handed-off one-time chore leaves one open turn, for the chore''s person');
+select id as once_id from public.chore_turns where chore_id = 'dddddddd-0000-0000-0000-000000000062' \gset
+select public.hand_off_chore(:'once_id', 'aaaaaaaa-0000-0000-0000-000000000062');
+select public.save_chore(pg_temp.chore('dddddddd-0000-0000-0000-000000000062', :'t'::date + 8, '{"kind": "once"}', 'aaaaaaaa-0000-0000-0000-000000000064'), :'t');
+select results_eq($$ select id, assignee_id, handed_from, reassigned from pg_temp.open_turns('dddddddd-0000-0000-0000-000000000062') $$,
+  format($$ values (%L::uuid, 'aaaaaaaa-0000-0000-0000-000000000064'::uuid, null::uuid, false) $$, :'once_id'),
+  'A new assignee takes the one open turn over');
+select public.hand_off_chore(:'once_id', 'aaaaaaaa-0000-0000-0000-000000000062');
+select public.save_chore(pg_temp.chore('dddddddd-0000-0000-0000-000000000062', :'t'::date + 8, '{"kind": "once"}', 'aaaaaaaa-0000-0000-0000-000000000064')
+  || '{"notes": "Use the blue bucket."}', :'t');
+select results_eq($$ select id, assignee_id, handed_from, reassigned from pg_temp.open_turns('dddddddd-0000-0000-0000-000000000062') $$,
+  format($$ values (%L::uuid, 'aaaaaaaa-0000-0000-0000-000000000062'::uuid, 'aaaaaaaa-0000-0000-0000-000000000064'::uuid, true) $$, :'once_id'),
+  'Editing only the notes keeps the hand-off');
+
+-- Weekly changed to one-time: one open turn, so overdue ones go too.
+select public.save_chore(pg_temp.chore('dddddddd-0000-0000-0000-000000000063', :'t'::date - 5, '{"kind": "weekly", "count": 1, "weekdays": [0, 1, 2, 3, 4, 5, 6]}'), :'t');
+reset role;
+insert into public.chore_turns (chore_id, building_id, due_on, assignee_id)
+values ('dddddddd-0000-0000-0000-000000000063', 'bbbbbbbb-0000-0000-0000-000000000061', :'t'::date - 2, 'aaaaaaaa-0000-0000-0000-000000000061');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000061');
+select public.hand_off_chore((select id from public.chore_turns where chore_id = 'dddddddd-0000-0000-0000-000000000063' and due_on = :'t'::date + 1),
+  'aaaaaaaa-0000-0000-0000-000000000062');
+select public.save_chore(pg_temp.chore('dddddddd-0000-0000-0000-000000000063', :'t'::date + 3, '{"kind": "once"}'), :'t');
+select results_eq($$ select due_on from pg_temp.open_turns('dddddddd-0000-0000-0000-000000000063') $$,
+  format($$ values (%L::date + 3) $$, :'t'), 'Changing a weekly chore to one-time leaves one open turn, past and handed-off ones included');
 
 -- Refused saves.
 select throws_ok(format($$ select public.save_chore(pg_temp.daily(%L), %L::date - 3) $$, :'t', :'t'), '22023', null,
@@ -167,12 +227,13 @@ select throws_ok($$ select public.fill_chore_turns() $$, '42501', null, 'Signed-
 reset role;
 select set_config('request.jwt.claims', null, true);
 delete from public.chore_turns where chore_id = 'dddddddd-0000-0000-0000-000000000061';
-update public.chores set repeat = '{"kind": "days", "count": 7}', starts_on = :'t' where id = 'dddddddd-0000-0000-0000-000000000061';
+update public.chores set repeat = '{"kind": "days", "count": 1}', starts_on = :'t'::date - 10 where id = 'dddddddd-0000-0000-0000-000000000061';
 set local role service_role;
-select cmp_ok(public.fill_chore_turns(), '>=', 9, 'Filling adds the missing turns');
+select cmp_ok(public.fill_chore_turns(), '>=', 56, 'Filling adds the missing turns');
 select is(public.fill_chore_turns(), 0, 'Filling again adds nothing');
 reset role;
-select is((select count(*)::int from pg_temp.turns()), 9, 'A weekly chore gets 9 turns over the 8 weeks');
+select results_eq($$ select count(*)::int, min(due_on), max(due_on) from pg_temp.turns() $$,
+  format($$ values (56, %L::date + 1, %L::date + 56) $$, :'t', :'t'), 'Filling starts the day after the UTC date and goes 56 days out');
 
 select * from finish();
 rollback;
