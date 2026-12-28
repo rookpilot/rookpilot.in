@@ -209,6 +209,40 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"notification_log": {
+                  Row: {
+                    "channel": string,"due_on": string,"id": number,"milestone": string,"provider_id": string | null,"schedule_id": string,"sent_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel": string,"due_on": string,"id"?: never,"milestone": string,"provider_id"?: string | null,"schedule_id": string,"sent_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "channel"?: string,"due_on"?: string,"id"?: never,"milestone"?: string,"provider_id"?: string | null,"schedule_id"?: string,"sent_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_log_schedule_id_fkey"
+      columns: ["schedule_id"]
+isOneToOne: false
+      referencedRelation: "schedules"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notification_settings": {
+                  Row: {
+                    "created_at": string,"email_enabled": boolean,"milestones": (string)[],"time_zone": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"email_enabled"?: boolean,"milestones"?: (string)[],"time_zone"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"email_enabled"?: boolean,"milestones"?: (string)[],"time_zone"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"profiles": {
                   Row: {
                     "avatar_url": string | null,"confirm_mode": string,"created_at": string,"full_name": string | null,"id": string
@@ -341,6 +375,11 @@ isOneToOne: false
                            },
 "create_building":
 { Args: { "building": Json,"items": Json,"schedules": Json,"spaces": Json }; Returns: undefined
+                           },
+"reminders_due":
+{ Args: { "p_milestone": string }; Returns: {
+              "building": string,"channels": (string)[],"days_until": number,"due_on": string,"email": string,"item": string,"room": string,"schedule_id": string,"task": string,"user_id": string
+            }[]
                            },
 "save_work":
 { Args: { "contact_ids": (string)[],"work": Json }; Returns: undefined
