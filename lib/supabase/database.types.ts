@@ -97,6 +97,70 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"chore_turns": {
+                  Row: {
+                    "assignee_id": string | null,"building_id": string,"chore_id": string,"done_at": string | null,"done_by": string | null,"due_on": string,"handed_from": string | null,"id": string,"reassigned": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "assignee_id"?: string | null,"building_id": string,"chore_id": string,"done_at"?: string | null,"done_by"?: string | null,"due_on": string,"handed_from"?: string | null,"id"?: string,"reassigned"?: boolean
+                  }
+                  Update: {
+                    "assignee_id"?: string | null,"building_id"?: string,"chore_id"?: string,"done_at"?: string | null,"done_by"?: string | null,"due_on"?: string,"handed_from"?: string | null,"id"?: string,"reassigned"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chore_turns_building_id_assignee_id_fkey"
+      columns: ["building_id","assignee_id"]
+isOneToOne: false
+      referencedRelation: "building_members"
+      referencedColumns: ["building_id","user_id"]
+    },{
+      foreignKeyName: "chore_turns_building_id_handed_from_fkey"
+      columns: ["building_id","handed_from"]
+isOneToOne: false
+      referencedRelation: "building_members"
+      referencedColumns: ["building_id","user_id"]
+    },{
+      foreignKeyName: "chore_turns_chore_id_building_id_fkey"
+      columns: ["chore_id","building_id"]
+isOneToOne: false
+      referencedRelation: "chores"
+      referencedColumns: ["id","building_id"]
+    }
+                  ]
+                },"chores": {
+                  Row: {
+                    "active": boolean,"assignee_id": string | null,"building_id": string,"created_at": string,"id": string,"notes": string,"repeat": NonNullable<Json>,"space_id": string | null,"starts_on": string,"title": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean,"assignee_id"?: string | null,"building_id": string,"created_at"?: string,"id"?: string,"notes"?: string,"repeat": NonNullable<Json>,"space_id"?: string | null,"starts_on": string,"title": string
+                  }
+                  Update: {
+                    "active"?: boolean,"assignee_id"?: string | null,"building_id"?: string,"created_at"?: string,"id"?: string,"notes"?: string,"repeat"?: NonNullable<Json>,"space_id"?: string | null,"starts_on"?: string,"title"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chores_building_id_assignee_id_fkey"
+      columns: ["building_id","assignee_id"]
+isOneToOne: false
+      referencedRelation: "building_members"
+      referencedColumns: ["building_id","user_id"]
+    },{
+      foreignKeyName: "chores_building_id_fkey"
+      columns: ["building_id"]
+isOneToOne: false
+      referencedRelation: "buildings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "chores_space_id_building_id_fkey"
+      columns: ["space_id","building_id"]
+isOneToOne: false
+      referencedRelation: "spaces"
+      referencedColumns: ["id","building_id"]
+    }
+                  ]
                 },"contacts": {
                   Row: {
                     "company": string,"created_at": string,"email": string,"id": string,"instagram": string,"name": string,"owner_id": string,"phone": string,"photo_path": string | null,"trade": string,"why_we_like_them": string
@@ -376,16 +440,31 @@ isOneToOne: false
             "add_items":
 { Args: { "items": Json,"schedules": Json }; Returns: undefined
                            },
+"complete_chore":
+{ Args: { "turn_id": string }; Returns: undefined
+                           },
 "complete_schedules":
 { Args: { "completions": Json }; Returns: undefined
                            },
 "create_building":
 { Args: { "building": Json,"items": Json,"schedules": Json,"spaces": Json }; Returns: undefined
                            },
+"fill_chore_turns":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"hand_off_chore":
+{ Args: { "to_user": string,"turn_id": string }; Returns: undefined
+                           },
 "reminders_due":
 { Args: { "p_milestone": string }; Returns: {
               "building": string,"channels": (string)[],"days_until": number,"due_on": string,"email": string,"item": string,"kind": string,"room": string,"schedule_id": string,"task": string,"user_id": string,"work_id": string
             }[]
+                           },
+"reopen_chore":
+{ Args: { "turn_id": string }; Returns: undefined
+                           },
+"save_chore":
+{ Args: { "chore": Json,"p_today": string }; Returns: string
                            },
 "save_work":
 { Args: { "contact_ids": (string)[],"work": Json }; Returns: undefined

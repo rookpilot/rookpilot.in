@@ -2,7 +2,7 @@
 --
 -- Two test logins, both with the password "password123":
 --   test@rookpilot.dev     owns Elm Street house
---   partner@rookpilot.dev  owns Mom's house, and is a member of Elm Street house (sees only the building, its rooms and people)
+--   partner@rookpilot.dev  owns Mom's house, and is a member of Elm Street house (sees only the building, its rooms and people, and their own chores)
 
 -- Accounts
 insert into auth.users (
@@ -105,3 +105,21 @@ values
 
 insert into public.log_entry_contacts (log_entry_id, contact_id)
 values ('1e000000-0000-0000-0000-000000000002', 'c0000000-0000-0000-0000-000000000003');
+
+-- Chores at Elm Street house, with 8 weeks of turns
+insert into public.chores (id, building_id, title, notes, space_id, assignee_id, repeat, starts_on)
+values
+  ('ca000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Take out the trash and recycling', 'Bins go to the curb the night before.',
+   '50000000-0000-0000-0000-000000000004', '22222222-2222-2222-2222-222222222222',
+   '{"kind": "weekly", "count": 1, "weekdays": [1, 4]}', current_date - 14),
+  ('ca000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Water the plants', '',
+   '50000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111',
+   '{"kind": "days", "count": 3}', current_date - 6),
+  ('ca000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Clean out the fridge', '',
+   '50000000-0000-0000-0000-000000000002', null,
+   '{"kind": "once"}', current_date + 5);
+
+select private.add_chore_turns(id, current_date, current_date + 56)
+from public.chores where repeat ->> 'kind' <> 'once';
+select private.add_chore_turns(id, starts_on, starts_on)
+from public.chores where repeat ->> 'kind' = 'once';

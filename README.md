@@ -35,10 +35,12 @@ A building shouldn't depend on someone remembering when the filter was last chan
 ## Who's Who
 
 - **Owner:** runs the building and can see and change everything. A building can have more than one.
-- **Member:** lives or works there. Can see only the building, its rooms, and who else is in it.
+- **Member:** lives or works there. Can see only the building, its rooms, who else is in it, and the chores assigned to them.
 - **Pro:** someone you hire, like a plumber. Has no login.
 
 The database enforces these rules, not just the screens.
+
+Chores live in two tables: `chores` (what, how often, who by default) and `chore_turns` (one row per date, kept 8 weeks ahead). Owners save chores with `save_chore()`. The assignee or an owner can finish, reopen, or hand off a single date with `complete_chore()`, `reopen_chore()` and `hand_off_chore()`. Nobody writes to either table directly.
 
 ## Coming Next
 
