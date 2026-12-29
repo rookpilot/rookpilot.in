@@ -70,3 +70,11 @@ export function withNext(path: string, next: string | null | undefined): string 
   const safe = safeNextPath(next, "");
   return safe ? `${path}?next=${encodeURIComponent(safe)}` : path;
 }
+
+/**
+ * Where Google sign-in goes when it fails or is cancelled. From an invite, back to that invite,
+ * which shows the message; otherwise to log in, as before.
+ */
+export function googleFailedPath(next: string): string {
+  return isInvitePath(next) ? `${next}?error=google` : `${LOGIN_PATH}?error=google`;
+}
