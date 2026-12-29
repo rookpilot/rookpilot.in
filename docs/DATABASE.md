@@ -63,4 +63,31 @@ Each person turns reminders on in Settings → Reminders; they're off until then
 2. `reminders_due()` in the database works out who should hear about what, using each person's own time zone.
 3. The function records each email in `notification_log` before sending it through Resend, so running a job twice doesn't send it twice. If sending fails, the record is removed and the next run tries again.
 
-The function needs a `RESEND_API_KEY` secret. `APP_URL` is the address its links open (`http://localhost:3000` if not set). `REMINDERS_FROM` sets the sender. Without it, emails come from Resend's test address, which only reaches the Resend account owner's own inbox.
+## Invite emails
+
+Creating an invite on the People tab emails the person their link, through the `send-invite` edge function (`supabase/functions/send-invite/`). The browser calls it with the invite's id and nothing else, as the signed-in owner:
+
+1. `claim_invite_email()` runs as the caller. It checks they own the building and the invite is still open, then records the send in `invite_email_log`. The address, role, link and names all come from the database.
+2. The function sends the email, then marks the invite's `emailed_at`, which the People tab shows. If sending fails, the claim is removed so they can try again. Making a new link clears `emailed_at`.
+
+Limits, so it can't be used to send spam: 50 invite emails per sender per 24 hours, and one per address per building per minute. Cancelling an invite doesn't clear the log. If the function isn't deployed or set up, inviting still works with Copy link.
+
+## Email settings
+
+Both functions send through `supabase/functions/_shared/email/send.ts`. Its settings are secrets of the edge functions (locally, a file passed with `--env-file`):
+
+| Setting | What it does |
+| --- | --- |
+| `RESEND_API_KEY` | Sends through Resend. Without it, nothing is sent and invites fall back to Copy link. |
+| `REMINDERS_FROM` | The sender for every function email, like `Rookpilot <hello@rookpilot.in>`. Without it, emails come from Resend's test address, which only reaches the Resend account owner's own inbox. |
+| `APP_URL` | The address the emails' links open (`http://localhost:3000` if not set). |
+| `LOCAL_MAIL_CATCHER_URL` | Local only, off unless set. Sends every function email to the local inbox instead of Resend. Set it to `http://inbucket:8025`. It refuses to send at all against the hosted project. |
+
+To read the emails locally without a Resend domain, put this in `supabase/functions/.env`:
+
+```bash
+APP_URL=http://localhost:3000
+LOCAL_MAIL_CATCHER_URL=http://inbucket:8025
+```
+
+then run `npx supabase functions serve` (it reads that file) and keep it running next to `npm run dev`. The emails land in the local inbox at http://127.0.0.1:54324. To test the functions themselves: `SUPABASE_FUNCTION_TESTS=1 npx vitest run supabase/tests/live/send-invite.fn.test.ts`.

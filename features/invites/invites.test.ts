@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   daysLeft,
+  describeEmailed,
   describeLinkLife,
   inviteErrorKey,
   inviteErrorMessage,
@@ -97,10 +98,34 @@ describe("selectInvites", () => {
     invitedBy: "u1",
     createdAt,
     expiresAt: "2027-01-08T00:00:00Z",
+    emailedAt: null,
   });
 
   it("gives one building's invites, newest first", () => {
     const list = [invite("a", "b1", "2027-01-01T00:00:00Z"), invite("b", "b2", "2027-01-02T00:00:00Z"), invite("c", "b1", "2027-01-03T00:00:00Z")];
     expect(selectInvites(list, "b1").map((i) => i.id)).toEqual(["c", "a"]);
+  });
+});
+
+describe("describeEmailed", () => {
+  // Built in the machine's own time zone, as the People tab shows them.
+  const now = new Date(2026, 11, 29, 15, 0);
+  const at = (...parts: [number, number, number, number]) => new Date(...parts).toISOString();
+
+  it("says when the link was last emailed", () => {
+    expect(describeEmailed(null, now)).toBe("Not emailed yet");
+    expect(describeEmailed(at(2026, 11, 29, 0), now)).toBe("Emailed today");
+    expect(describeEmailed(at(2026, 11, 28, 23), now)).toBe("Emailed Dec 28");
+    expect(describeEmailed(at(2026, 0, 3, 12), now)).toBe("Emailed Jan 3");
+    expect(describeEmailed(at(2025, 11, 29, 12), now)).toBe("Emailed Dec 29, 2025");
+  });
+});
+
+describe("email errors", () => {
+  it("tells the email limits apart from other failures", () => {
+    expect(inviteErrorMessage({ hint: "email_too_soon" })).toBe("An email just went to them. Wait a minute before sending another.");
+    expect(inviteErrorMessage({ hint: "email_limit_reached" })).toMatch(/^You've sent 50 invite emails in the last 24 hours\./);
+    expect(inviteErrorMessage({ hint: "email_link_expired" })).toBe("That invite's link has expired. Make a new link.");
+    expect(inviteErrorMessage({ hint: "email_failed" })).toMatch(/^The email didn't go out\./);
   });
 });

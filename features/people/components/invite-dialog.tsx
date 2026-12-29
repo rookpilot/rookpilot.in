@@ -3,23 +3,29 @@
 import { Check, Copy } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
-import { FormField } from "@/components/form/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import type { IssuedInvite } from "@/features/invites/api";
-import { daysLeft, inviteErrorKey, inviteErrorMessage, inviteLink, isValidEmail, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/features/invites/invites";
+import { daysLeft, inviteLink } from "@/features/invites/invites";
 import type { BuildingRole } from "@/lib/domain/chore";
 import type { Building } from "@/lib/domain/models";
 import { cn } from "@/lib/utils";
 
-import { copyText, inviteActions } from "../invite-actions";
+import { copyText } from "../invite-actions";
+import type { InviteOutcome } from "../invite-batch";
+import { InviteForm } from "./invite-form";
+import { InviteResults } from "./invite-results";
 
-/** Which step is open: the form, or the link of a new or existing invite. */
+/** Which step is open: the form, how sending went, or the link of a new or existing invite. */
 export type InviteDialogState =
   | { step: "create" }
-  /** `copyFailed`: copying from the list didn't work, so the link opens here, selected. */
-  | { step: "link"; invite: Pick<IssuedInvite, "email" | "token" | "expiresAt">; copyFailed?: boolean };
+  | { step: "results"; outcomes: InviteOutcome[]; role: BuildingRole }
+  /**
+   * `copyFailed`: copying from the list didn't work, so the link opens here, selected.
+   * `emailFailed`: a new link was made but the email didn't go out; says why, or "".
+   */
+  | { step: "link"; invite: Pick<IssuedInvite, "email" | "token" | "expiresAt">; copyFailed?: boolean; emailFailed?: string };
 
 interface InviteDialogProps {
   state: InviteDialogState | null;
@@ -27,124 +33,36 @@ interface InviteDialogProps {
   onChange: (state: InviteDialogState | null) => void;
 }
 
-/** "Invite someone": an email and Member or Owner, then the link to copy and send. */
+/** "Invite people": addresses and Member or Owner, then how sending went, or one invite's link. */
 export function InviteDialog({ state, building, onChange }: InviteDialogProps) {
   return (
     <Dialog open={state !== null} onOpenChange={(open) => !open && onChange(null)}>
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md">
-        {state?.step === "create" && <CreateInvite building={building} onCreated={(invite) => onChange({ step: "link", invite })} />}
-        {state?.step === "link" && <InviteLink key={state.invite.token} invite={state.invite} copyFailed={state.copyFailed ?? false} />}
+        {state?.step === "create" && <InviteForm building={building} onDone={(outcomes, role) => onChange({ step: "results", outcomes, role })} />}
+        {state?.step === "results" && (
+          <InviteResults
+            building={building}
+            outcomes={state.outcomes}
+            role={state.role}
+            onChange={(outcomes) => onChange({ ...state, outcomes })}
+            onShowLink={(invite) => onChange({ step: "link", invite, copyFailed: true })}
+          />
+        )}
+        {state?.step === "link" && (
+          <InviteLink key={state.invite.token} invite={state.invite} copyFailed={state.copyFailed ?? false} emailFailed={state.emailFailed} />
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-const ROLES: BuildingRole[] = ["member", "owner"];
-
-function CreateInvite({ building, onCreated }: { building: Building; onCreated: (invite: IssuedInvite) => void }) {
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<BuildingRole>("member");
-  const [emailError, setEmailError] = useState<string | undefined>();
-  const [formError, setFormError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  // State updates land after a render, so a fast second press could slip past `pending`.
-  const sending = useRef(false);
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (sending.current) return;
-    if (!isValidEmail(email)) {
-      setEmailError("Enter an email address like name@example.com.");
-      return;
-    }
-    sending.current = true;
-    setPending(true);
-    setFormError(null);
-    try {
-      onCreated(await inviteActions.create(building.id, email, role));
-    } catch (error) {
-      // What they typed stays, so they can fix it and try again.
-      const message = inviteErrorMessage(error);
-      if (inviteErrorKey(error) === "invalid_email") setEmailError(message);
-      else setFormError(message);
-    } finally {
-      sending.current = false;
-      setPending(false);
-    }
-  }
-
-  return (
-    <form noValidate className="flex flex-col gap-4" onSubmit={submit} aria-busy={pending}>
-      <DialogHeader>
-        <DialogTitle className="font-heading text-lg font-bold">Invite someone</DialogTitle>
-        <DialogDescription>They join {building.name} once they open the link and sign up or log in with this email.</DialogDescription>
-      </DialogHeader>
-
-      <FormField
-        label="Email"
-        type="email"
-        inputMode="email"
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        placeholder="name@example.com"
-        value={email}
-        error={emailError}
-        onChange={(e) => {
-          setEmail(e.target.value);
-          setEmailError(undefined);
-          setFormError(null);
-        }}
-      />
-
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1.5 text-sm font-medium">They join as</legend>
-        {ROLES.map((value) => (
-          <RoleCard key={value} role={value} checked={role === value} onSelect={() => setRole(value)} />
-        ))}
-      </fieldset>
-
-      {formError && (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-          {formError}
-        </p>
-      )}
-
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button type="button" variant="outline">
-            Cancel
-          </Button>
-        </DialogClose>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Creating invite…" : "Create invite"}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
+interface InviteLinkProps {
+  invite: Pick<IssuedInvite, "email" | "token" | "expiresAt">;
+  copyFailed: boolean;
+  emailFailed?: string;
 }
 
-/** A radio button drawn as a card with what the role can do. Arrow keys move between them. */
-function RoleCard({ role, checked, onSelect }: { role: BuildingRole; checked: boolean; onSelect: () => void }) {
-  const id = useId();
-  return (
-    <label
-      htmlFor={id}
-      className={cn(
-        "flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors hover:bg-muted/50 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
-        checked && "border-foreground ring-1 ring-foreground",
-      )}
-    >
-      <input id={id} type="radio" name="invite-role" value={role} checked={checked} onChange={onSelect} className="mt-0.5 size-4 accent-foreground" />
-      <span className="flex flex-col">
-        <span className="text-sm font-semibold">{ROLE_LABELS[role]}</span>
-        <span className="text-sm text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</span>
-      </span>
-    </label>
-  );
-}
-
-function InviteLink({ invite, copyFailed }: { invite: Pick<IssuedInvite, "email" | "token" | "expiresAt">; copyFailed: boolean }) {
+function InviteLink({ invite, copyFailed, emailFailed }: InviteLinkProps) {
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">(copyFailed ? "failed" : "idle");
@@ -166,8 +84,11 @@ function InviteLink({ invite, copyFailed }: { invite: Pick<IssuedInvite, "email"
   return (
     <div className="flex flex-col gap-4">
       <DialogHeader>
-        <DialogTitle className="font-heading text-lg font-bold">Invite ready for {invite.email}</DialogTitle>
+        <DialogTitle className="font-heading text-lg font-bold">
+          {emailFailed === undefined ? `Invite link for ${invite.email}` : `New link for ${invite.email}`}
+        </DialogTitle>
         <DialogDescription>
+          {emailFailed !== undefined && `The email didn't go out. ${emailFailed ? `${emailFailed} ` : ""}`}
           Send them this link. It works for {days} more {days === 1 ? "day" : "days"}, and only for that email address.
         </DialogDescription>
       </DialogHeader>

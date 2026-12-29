@@ -45,14 +45,14 @@ isOneToOne: false
                   ]
                 },"building_invites": {
                   Row: {
-                    "building_id": string,"created_at": string,"email": string,"expires_at": string,"id": string,"invited_by": string,"role": Database["public"]['Enums']["member_role"],"token": string
+                    "building_id": string,"created_at": string,"email": string,"emailed_at": string | null,"expires_at": string,"id": string,"invited_by": string,"role": Database["public"]['Enums']["member_role"],"token": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "building_id": string,"created_at"?: string,"email": string,"expires_at"?: string,"id"?: string,"invited_by": string,"role"?: Database["public"]['Enums']["member_role"],"token": string
+                    "building_id": string,"created_at"?: string,"email": string,"emailed_at"?: string | null,"expires_at"?: string,"id"?: string,"invited_by": string,"role"?: Database["public"]['Enums']["member_role"],"token": string
                   }
                   Update: {
-                    "building_id"?: string,"created_at"?: string,"email"?: string,"expires_at"?: string,"id"?: string,"invited_by"?: string,"role"?: Database["public"]['Enums']["member_role"],"token"?: string
+                    "building_id"?: string,"created_at"?: string,"email"?: string,"emailed_at"?: string | null,"expires_at"?: string,"id"?: string,"invited_by"?: string,"role"?: Database["public"]['Enums']["member_role"],"token"?: string
                   }
                   Relationships: [
                     {
@@ -205,6 +205,20 @@ isOneToOne: false
                   }
                   Update: {
                     "created_at"?: string,"google_email"?: string | null,"refresh_token_enc"?: string,"scopes"?: (string)[],"status"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"invite_email_log": {
+                  Row: {
+                    "building_id": string,"claimed_at": string,"email": string,"id": number,"invite_id": string,"provider_id": string | null,"sender_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "building_id": string,"claimed_at"?: string,"email": string,"id"?: never,"invite_id": string,"provider_id"?: string | null,"sender_id": string
+                  }
+                  Update: {
+                    "building_id"?: string,"claimed_at"?: string,"email"?: string,"id"?: never,"invite_id"?: string,"provider_id"?: string | null,"sender_id"?: string
                   }
                   Relationships: [
                     
@@ -473,6 +487,11 @@ isOneToOne: false
 "cancel_invite":
 { Args: { "p_invite_id": string }; Returns: undefined
                            },
+"claim_invite_email":
+{ Args: { "p_invite_id": string }; Returns: {
+              "building_name": string,"claim_id": number,"email": string,"expires_at": string,"invite_id": string,"inviter_name": string,"role": Database["public"]['Enums']["member_role"],"time_zone": string,"token": string
+            }[]
+                           },
 "complete_chore":
 { Args: { "turn_id": string }; Returns: undefined
                            },
@@ -490,6 +509,9 @@ isOneToOne: false
 "fill_chore_turns":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"finish_invite_email":
+{ Args: { "p_claim_id": number,"p_provider_id": string }; Returns: string
+                           },
 "hand_off_chore":
 { Args: { "to_user": string,"turn_id": string }; Returns: undefined
                            },
@@ -500,6 +522,9 @@ isOneToOne: false
                            },
 "open_invite_for_me":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"release_invite_email":
+{ Args: { "p_claim_id": number }; Returns: undefined
                            },
 "reminders_due":
 { Args: { "p_milestone": string }; Returns: {

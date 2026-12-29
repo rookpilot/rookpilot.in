@@ -12,6 +12,8 @@ export interface Invite {
   invitedBy: string;
   createdAt: string;
   expiresAt: string;
+  /** When the link was last emailed to them. Null: not emailed yet, or a new link since. */
+  emailedAt: string | null;
 }
 
 /** The same check the database makes: something@something.something, no spaces. */
@@ -46,6 +48,15 @@ export function describeLinkLife(expiresAt: string, now: Date): string {
   const days = daysLeft(expiresAt, now);
   if (days === 0) return "Link expired";
   return `Link works for ${days} more ${days === 1 ? "day" : "days"}`;
+}
+
+/** "Emailed today", "Emailed Dec 29", "Emailed Dec 29, 2025" or "Not emailed yet", in the browser's time zone. */
+export function describeEmailed(emailedAt: string | null, now: Date): string {
+  if (!emailedAt) return "Not emailed yet";
+  const sent = new Date(emailedAt);
+  if (sent.toDateString() === now.toDateString()) return "Emailed today";
+  const sameYear = sent.getFullYear() === now.getFullYear();
+  return `Emailed ${sent.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })}`;
 }
 
 export const ROLE_LABELS: Record<BuildingRole, string> = { member: "Member", owner: "Owner" };
@@ -85,6 +96,12 @@ const INVITE_ERRORS: Record<string, string> = {
   email_unconfirmed: "Confirm your email first, then open this link again.",
   wrong_email: "This invite is for another email address.",
   not_signed_in: "Log in to join.",
+  // Emailing an invite (the send-invite function).
+  email_too_soon: "An email just went to them. Wait a minute before sending another.",
+  email_limit_reached: "You've sent 50 invite emails in the last 24 hours. Copy the link and send it yourself, or try again tomorrow.",
+  email_link_expired: "That invite's link has expired. Make a new link.",
+  email_not_set_up: "Email isn't set up yet. Copy the link and send it yourself.",
+  email_failed: "The email didn't go out. Try again, or copy the link and send it yourself.",
 };
 
 /** The hint key from a database error, like "already_member", or null. */

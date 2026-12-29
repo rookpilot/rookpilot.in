@@ -262,6 +262,7 @@ describe("people", () => {
       token: id,
       createdAt: TODAY,
       expiresAt: "2026-10-17T00:00:00Z",
+      emailedAt: null,
     });
     const state = { ...data(), invites: [invite("a", "elm", "person-alex"), invite("b", "elm", "person-maya"), invite("c", "pearl", "person-maya")] };
     const demoted = dataReducer(state, { type: "setPersonRole", buildingId: "elm", userId: "person-maya", role: "member" });
