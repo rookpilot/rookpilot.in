@@ -27,9 +27,12 @@ $$;
 -- Alex's house, with a furnace in the basement and its tasks at different points.
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000031');
 insert into public.buildings (id, name, type) values ('bbbbbbbb-0000-0000-0000-000000000031', 'Alex house', 'house');
+-- Owners can't add people directly, so the test adds them as the database owner.
+reset role;
 insert into public.building_members (building_id, user_id, role) values
   ('bbbbbbbb-0000-0000-0000-000000000031', 'aaaaaaaa-0000-0000-0000-000000000032', 'owner'),
   ('bbbbbbbb-0000-0000-0000-000000000031', 'aaaaaaaa-0000-0000-0000-000000000034', 'member');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000031');
 insert into public.spaces (id, building_id, name) values ('cccccccc-0000-0000-0000-000000000031', 'bbbbbbbb-0000-0000-0000-000000000031', 'Basement');
 insert into public.items (id, building_id, space_id, name) values
   ('dddddddd-0000-0000-0000-000000000031', 'bbbbbbbb-0000-0000-0000-000000000031', 'cccccccc-0000-0000-0000-000000000031', 'Furnace');

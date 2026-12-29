@@ -239,3 +239,46 @@ describe("chores", () => {
     expect([next.chores.length, next.choreTurns.length, next.people.length]).toEqual([0, 0, 0]);
   });
 });
+
+describe("people", () => {
+  const data = () => createSampleData(TODAY);
+  const turn = (state: ReturnType<typeof data>, id: string) => state.choreTurns.find((t) => t.id === id)!;
+  const remove = (state: ReturnType<typeof data>, userId: string) => dataReducer(state, { type: "removePerson", buildingId: "elm", userId });
+
+  it("changes someone's role in that building only", () => {
+    const next = dataReducer(data(), { type: "setPersonRole", buildingId: "elm", userId: "person-maya", role: "owner" });
+    expect(next.people.find((p) => p.userId === "person-maya")?.role).toBe("owner");
+    const elsewhere = dataReducer(data(), { type: "setPersonRole", buildingId: "pearl", userId: "person-maya", role: "owner" });
+    expect(elsewhere.people.find((p) => p.userId === "person-maya")?.role).toBe("member");
+  });
+
+  it("removes someone and unassigns their chore and every date they had, finished ones too", () => {
+    const next = remove(data(), "person-maya");
+    expect(next.people.map((p) => p.userId)).toEqual(["person-alex"]);
+    expect(next.chores.find((c) => c.id === "chore-trash")?.assigneeId).toBeNull();
+    expect(turn(next, "turn-trash-today")).toMatchObject({ assigneeId: null, handedFrom: null, reassigned: false });
+    // Finished dates stay, with when they were done and by whom.
+    const before = turn(data(), "turn-trash-past");
+    expect(turn(next, "turn-trash-past")).toEqual({ ...before, assigneeId: null });
+  });
+
+  it("keeps a date they handed away with its new person, without a giver", () => {
+    const handed = dataReducer(data(), { type: "handOffChoreTurn", id: "turn-trash-next", toUserId: "person-alex" });
+    expect(turn(remove(handed, "person-maya"), "turn-trash-next")).toMatchObject({ assigneeId: "person-alex", handedFrom: null, reassigned: true });
+  });
+
+  it("unassigns a date handed to them, and clears its giver", () => {
+    const handed = dataReducer(data(), { type: "handOffChoreTurn", id: "turn-trash-next", toUserId: "person-alex" });
+    const next = remove(handed, "person-alex");
+    expect(turn(next, "turn-trash-next")).toMatchObject({ assigneeId: null, handedFrom: null, reassigned: true });
+    // Maya's other dates and her chore are untouched.
+    expect(next.chores.find((c) => c.id === "chore-trash")?.assigneeId).toBe("person-maya");
+    expect(turn(next, "turn-trash-today")).toEqual(turn(handed, "turn-trash-today"));
+  });
+
+  it("stops counting a date as handed off once its chore has nobody either", () => {
+    const unassigned = dataReducer(data(), { type: "handOffChoreTurn", id: "turn-trash-today", toUserId: null });
+    expect(turn(unassigned, "turn-trash-today").reassigned).toBe(true);
+    expect(turn(remove(unassigned, "person-maya"), "turn-trash-today")).toMatchObject({ assigneeId: null, reassigned: false });
+  });
+});

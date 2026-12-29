@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardCheck, DoorOpen, Hammer, History, House, ListChecks, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
+import { CalendarDays, ClipboardCheck, DoorOpen, Hammer, History, House, IdCard, ListChecks, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
 
 import { MY_CHORES_PATH } from "@/lib/supabase/routes";
 
@@ -22,6 +22,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Home", href: "/app", icon: House },
       { label: "Schedule", href: "/app/schedule", icon: CalendarDays, overdue: "schedule" },
       { label: "Chores", href: "/app/chores", icon: ListChecks, overdue: "chores" },
+      // Not Users: that's Pros, the people you hire.
+      { label: "People", href: "/app/people", icon: IdCard },
       { label: "Building", href: "/app/building", icon: DoorOpen },
       { label: "History", href: "/app/history", icon: History },
     ],

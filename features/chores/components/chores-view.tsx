@@ -1,7 +1,8 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useLayoutEffect, useState } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
@@ -26,7 +27,7 @@ import type { Building } from "@/lib/domain/models";
 
 import { createChoreActions } from "../actions";
 import { groupTurns, selectChoreEvents, selectChores, selectPeople, selectTurns, type PersonFilter, type TurnEntry } from "../events";
-import { CHORES_PATH } from "../routes";
+import { CHORES_PATH, choresHrefWith, readChoresParams, urlAddDialog } from "../routes";
 import { AllChores } from "./all-chores";
 import { ChoreDialog } from "./chore-dialog";
 import { ChoreList } from "./chore-list";
@@ -57,18 +58,51 @@ type Editing = { mode: "add" } | { mode: "edit"; choreId: string } | null;
 
 function Chores({ data, building }: { data: AppData; building: Building }) {
   const { view, anchor, setView, goTo, showWeek } = useCalendarView({ path: CHORES_PATH, storageKey: "rookpilot.chores.view", defaultView: "week", today: data.today });
-  const [filter, setFilter] = useState<PersonFilter>("all");
+  const router = useRouter();
+  const params = useSearchParams();
   const [openTurnId, setOpenTurnId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Editing>(null);
+  const [editingState, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Chore | null>(null);
+  // The URL whose add dialog was just closed, so it stays closed until the URL catches up.
+  const [closedAddAt, setClosedAddAt] = useState<string | null>(null);
+
+  // Next.js keeps this page mounted but hidden after leaving it. Dialogs are passing moments, so
+  // close them when it's hidden: coming back shows the page itself, not a dialog left open.
+  useLayoutEffect(
+    () => () => {
+      setOpenTurnId(null);
+      setEditing(null);
+      setDeleting(null);
+      setClosedAddAt(null);
+    },
+    [],
+  );
 
   const actions = createChoreActions(data, building);
   const people = selectPeople(data, building.id);
+  // Whose dates show, and whether to open "Add a chore", come from the URL (see routes.ts).
+  const fromUrl = readChoresParams(params, people);
+  const filter: PersonFilter = fromUrl.filter;
+  const setFilter = (next: PersonFilter) => router.replace(choresHrefWith(params, { filter: next }), { scroll: false });
+  const urlAdd = urlAddDialog(fromUrl.adding, params.toString(), closedAddAt);
+  if (urlAdd.closedAt !== closedAddAt) setClosedAddAt(urlAdd.closedAt);
+  const addingFromUrl = urlAdd.open;
+  const editing: Editing = editingState ?? (addingFromUrl ? { mode: "add" } : null);
+
   const chores = selectChores(data, building.id);
   const turns = selectTurns(data, building.id, filter);
   // Looked up on each render, so the dialog shows changes as soon as they're made.
   const openEntry = selectTurns(data, building.id).find((e) => e.turn.id === openTurnId) ?? null;
   const editingChore = editing?.mode === "edit" ? chores.find((c) => c.id === editing.choreId) : undefined;
+  const addFor = !editingState && addingFromUrl ? fromUrl.addFor : null;
+
+  function closeEditing() {
+    setEditing(null);
+    if (fromUrl.adding) {
+      setClosedAddAt(params.toString());
+      router.replace(choresHrefWith(params, { adding: false }), { scroll: false });
+    }
+  }
 
   const filters = [
     { value: "all", label: "Everyone" },
@@ -147,10 +181,11 @@ function Chores({ data, building }: { data: AppData; building: Building }) {
       />
       <ChoreDialog
         // A new key per chore, so the form starts fresh.
-        key={editingChore?.id ?? "new"}
+        key={editingChore?.id ?? `new:${addFor ?? ""}`}
         open={editing !== null}
-        onOpenChange={(open) => !open && setEditing(null)}
+        onOpenChange={(open) => !open && closeEditing()}
         chore={editingChore}
+        defaultAssigneeId={addFor}
         people={people}
         userId={data.userId}
         rooms={selectSpaces(data, building.id)}

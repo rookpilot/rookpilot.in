@@ -16,6 +16,8 @@ export interface AppData {
   choreTurns: ChoreTurn[];
   /** Everyone in the buildings the person owns, owners and members. */
   people: Person[];
+  /** Emails of the people in owned buildings, by user id. Empty when they couldn't be loaded. */
+  emails: Record<string, string>;
   /** Who's signed in, or null before anyone is. */
   userId: string | null;
   /** Buildings where the person is a member, not an owner. Their chores there are on /my-chores. */

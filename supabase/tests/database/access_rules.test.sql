@@ -56,7 +56,10 @@ $$, '42501', null, 'A stranger cannot add themselves to a building');
 
 -- Alex adds Sam as a member and tags Pat on the repair and the history entry.
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000001');
+-- Owners can't add people directly, so the test adds them as the database owner.
+reset role;
 insert into public.building_members (building_id, user_id) values ('bbbbbbbb-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000002');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000001');
 insert into public.work_contacts (work_id, contact_id) values ('dddddddd-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0000-000000000001');
 insert into public.log_entry_contacts (log_entry_id, contact_id) values ('88888888-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0000-000000000001');
 
@@ -139,7 +142,10 @@ select is_empty($$ select name from storage.objects $$, 'A member sees no stored
 
 -- Alex makes Dee a second owner, who can do everything Alex can.
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000001');
+-- Owners can't add people directly, so the test adds them as the database owner.
+reset role;
 insert into public.building_members (building_id, user_id, role) values ('bbbbbbbb-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000004', 'owner');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000001');
 
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000004');
 select is(

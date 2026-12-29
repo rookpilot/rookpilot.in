@@ -20,9 +20,12 @@ $$;
 
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000071');
 insert into public.buildings (id, name, type) values ('bbbbbbbb-0000-0000-0000-000000000071', 'Alex house', 'house');
+-- Owners can't add people directly, so the test adds them as the database owner.
+reset role;
 insert into public.building_members (building_id, user_id) values
   ('bbbbbbbb-0000-0000-0000-000000000071', 'aaaaaaaa-0000-0000-0000-000000000072'),
   ('bbbbbbbb-0000-0000-0000-000000000071', 'aaaaaaaa-0000-0000-0000-000000000073');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000071');
 
 -- Trash every 7 days for Sam, dishes every 7 days for Bo, both starting today.
 select public.save_chore(jsonb_build_object('id', 'dddddddd-0000-0000-0000-000000000071', 'building_id', 'bbbbbbbb-0000-0000-0000-000000000071',

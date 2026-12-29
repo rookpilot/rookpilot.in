@@ -27,6 +27,8 @@ insert into public.items (id, building_id, space_id, name) values
   ('dddddddd-0000-0000-0000-000000000041', 'bbbbbbbb-0000-0000-0000-000000000041', 'cccccccc-0000-0000-0000-000000000041', 'Sink');
 insert into public.notification_settings (email_enabled, time_zone) values (true, 'America/Chicago');
 -- Casey is a member with reminders on, so hears about none of this.
+-- Owners can't add people directly, so the test adds them as the database owner.
+reset role;
 insert into public.building_members (building_id, user_id) values ('bbbbbbbb-0000-0000-0000-000000000041', 'aaaaaaaa-0000-0000-0000-000000000042');
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000042');
 insert into public.notification_settings (email_enabled, time_zone) values (true, 'America/Chicago');

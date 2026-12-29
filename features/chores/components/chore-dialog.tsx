@@ -21,6 +21,8 @@ interface ChoreDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Edit this one; leave out to add a new one. */
   chore?: Chore;
+  /** Who a new chore is for at first, like the person it was opened for on the People tab. */
+  defaultAssigneeId?: string | null;
   people: Person[];
   /** The signed-in person, marked "(you)" in the pickers. */
   userId: string | null;
@@ -51,9 +53,9 @@ export function ChoreDialog({ open, onOpenChange, onSave, onSetActive, onDelete,
 
 const NOBODY = "none";
 
-function ChoreFormBody({ chore, people, userId, rooms, today, onSave, onSetActive, onDelete }: Omit<ChoreDialogProps, "open" | "onOpenChange">) {
+function ChoreFormBody({ chore, defaultAssigneeId, people, userId, rooms, today, onSave, onSetActive, onDelete }: Omit<ChoreDialogProps, "open" | "onOpenChange">) {
   const [title, setTitle] = useState(chore?.title ?? "");
-  const [assigneeId, setAssigneeId] = useState(chore?.assigneeId ?? NOBODY);
+  const [assigneeId, setAssigneeId] = useState((chore ? chore.assigneeId : defaultAssigneeId) ?? NOBODY);
   const [startsOn, setStartsOn] = useState(chore?.startsOn ?? today);
   const [repeat, setRepeat] = useState(() => repeatDraft(chore?.repeat, chore?.startsOn ?? today));
   const [spaceId, setSpaceId] = useState(chore?.spaceId ?? "");

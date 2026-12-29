@@ -440,6 +440,11 @@ isOneToOne: false
             "add_items":
 { Args: { "items": Json,"schedules": Json }; Returns: undefined
                            },
+"building_people_emails":
+{ Args: { "p_building_id": string }; Returns: {
+              "email": string,"user_id": string
+            }[]
+                           },
 "complete_chore":
 { Args: { "turn_id": string }; Returns: undefined
                            },

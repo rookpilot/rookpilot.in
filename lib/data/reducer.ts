@@ -1,4 +1,4 @@
-import { handOffTurn, type Chore } from "@/lib/domain/chore";
+import { handOffTurn, type BuildingRole, type Chore, type ChoreTurn } from "@/lib/domain/chore";
 import type { Attachment, Building, Contact, ISODate, Item, LogEntry, Schedule, Space, Work } from "@/lib/domain/models";
 
 import type { AppData, NewItems } from "./types";
@@ -41,7 +41,11 @@ export type DataAction =
   | { type: "completeChoreTurn"; id: string; doneAt: string; doneBy: string }
   | { type: "reopenChoreTurn"; id: string }
   /** One date to someone else in the building, or to nobody (null). */
-  | { type: "handOffChoreTurn"; id: string; toUserId: string | null };
+  | { type: "handOffChoreTurn"; id: string; toUserId: string | null }
+  /** Makes someone in a building an owner or a member. The database keeps at least one owner. */
+  | { type: "setPersonRole"; buildingId: string; userId: string; role: BuildingRole }
+  /** Takes someone out of a building. Their chores and dates become unassigned. */
+  | { type: "removePerson"; buildingId: string; userId: string };
 
 /**
  * Files that a delete takes with it: the database removes their rows, and the app
@@ -90,6 +94,35 @@ function withoutItems(state: AppData, itemIds: Set<string>, spaceIds = new Set<s
       if (!lostSpace && !lostItem) return w;
       return { ...w, spaceId: lostSpace ? null : w.spaceId, itemId: null };
     }),
+  };
+}
+
+/**
+ * What the database does when someone leaves a building. The foreign keys unassign their chores
+ * and every date they had or handed away, finished ones included. Then tidy_chore_turns fixes
+ * the open dates: one with nobody on it has no giver, and a date is handed off exactly when its
+ * person differs from the chore's. Finished dates keep the rest, and who marked them done.
+ */
+function withoutPerson(state: AppData, buildingId: string, userId: string): Pick<AppData, "people" | "chores" | "choreTurns"> {
+  const chores = state.chores.map((c) => (c.buildingId === buildingId && c.assigneeId === userId ? { ...c, assigneeId: null } : c));
+  const choreAssignee = new Map(chores.map((c) => [c.id, c.assigneeId]));
+  const choreTurns = state.choreTurns.map((t): ChoreTurn => {
+    if (t.buildingId !== buildingId) return t;
+    const assigneeId = t.assigneeId === userId ? null : t.assigneeId;
+    const handedFrom = t.handedFrom === userId ? null : t.handedFrom;
+    if (t.doneAt) return { ...t, assigneeId, handedFrom };
+    // Checked for every open date, since the chore itself may have lost its person.
+    return {
+      ...t,
+      assigneeId,
+      handedFrom: assigneeId === null ? null : handedFrom,
+      reassigned: assigneeId !== (choreAssignee.get(t.choreId) ?? null),
+    };
+  });
+  return {
+    people: state.people.filter((p) => !(p.buildingId === buildingId && p.userId === userId)),
+    chores,
+    choreTurns,
   };
 }
 
@@ -251,5 +284,13 @@ function applyAction(state: AppData, action: DataAction): AppData {
         ),
       };
     }
+
+    case "setPersonRole":
+      return {
+        ...state,
+        people: state.people.map((p) => (p.buildingId === action.buildingId && p.userId === action.userId ? { ...p, role: action.role } : p)),
+      };
+    case "removePerson":
+      return { ...state, ...withoutPerson(state, action.buildingId, action.userId) };
   }
 }
