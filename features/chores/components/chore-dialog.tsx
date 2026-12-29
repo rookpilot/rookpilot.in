@@ -1,6 +1,7 @@
 "use client";
 
 import { Pause, Play, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { DialogForm, FormDialog } from "@/components/form/form-dialog";
@@ -12,6 +13,7 @@ import { FilterChips } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
 import { isValidRepeat, type Chore, type Person } from "@/lib/domain/chore";
 import type { ISODate, Space } from "@/lib/domain/models";
+import { PEOPLE_PATH } from "@/features/people/routes";
 
 import type { ChoreForm } from "../actions";
 import { RepeatFields, repeatDraft, repeatFromDraft } from "./repeat-fields";
@@ -46,6 +48,7 @@ export function ChoreDialog({ open, onOpenChange, onSave, onSetActive, onDelete,
         onSave={(form) => close(() => onSave(form))()}
         onSetActive={(active) => close(() => onSetActive(active))()}
         onDelete={close(onDelete)}
+        onLeave={() => onOpenChange(false)}
       />
     </FormDialog>
   );
@@ -53,7 +56,12 @@ export function ChoreDialog({ open, onOpenChange, onSave, onSetActive, onDelete,
 
 const NOBODY = "none";
 
-function ChoreFormBody({ chore, defaultAssigneeId, people, userId, rooms, today, onSave, onSetActive, onDelete }: Omit<ChoreDialogProps, "open" | "onOpenChange">) {
+interface ChoreFormBodyProps extends Omit<ChoreDialogProps, "open" | "onOpenChange"> {
+  /** Closes the dialog when following a link out of it, so it isn't left open on the hidden page. */
+  onLeave: () => void;
+}
+
+function ChoreFormBody({ chore, defaultAssigneeId, people, userId, rooms, today, onSave, onSetActive, onDelete, onLeave }: ChoreFormBodyProps) {
   const [title, setTitle] = useState(chore?.title ?? "");
   const [assigneeId, setAssigneeId] = useState((chore ? chore.assigneeId : defaultAssigneeId) ?? NOBODY);
   const [startsOn, setStartsOn] = useState(chore?.startsOn ?? today);
@@ -113,7 +121,15 @@ function ChoreFormBody({ chore, defaultAssigneeId, people, userId, rooms, today,
             mentions.current?.dismissAll();
           }}
         />
-        {people.length <= 1 && <p className="text-xs text-muted-foreground">Inviting people to your building is coming soon.</p>}
+        {people.length <= 1 && (
+          <p className="text-xs text-muted-foreground">
+            To give chores to others,{" "}
+            <Link href={PEOPLE_PATH} onClick={onLeave} className="font-medium text-foreground underline underline-offset-4 hover:text-primary">
+              invite them from People
+            </Link>
+            .
+          </p>
+        )}
       </div>
 
       <RepeatFields draft={repeat} onChange={setRepeat} />

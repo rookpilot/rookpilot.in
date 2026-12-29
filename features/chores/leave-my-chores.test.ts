@@ -38,6 +38,7 @@ function loaded(patch: Partial<AppData>): Omit<AppData, "currentBuildingId"> {
     people: [],
     userId: "leo",
     emails: {},
+    invites: [],
     memberOf: [],
     today: "2026-12-10",
     ...patch,

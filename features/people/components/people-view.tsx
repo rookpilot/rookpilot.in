@@ -1,5 +1,6 @@
 "use client";
 
+import { UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useLayoutEffect, useState } from "react";
 
@@ -7,14 +8,18 @@ import { EmptyState } from "@/components/empty-state";
 import { Page } from "@/components/layout/page";
 import { PageHeader } from "@/components/layout/page-header";
 import { NoBuilding } from "@/components/no-building";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { selectInvites } from "@/features/invites/invites";
 import { useCurrentBuilding } from "@/features/shell/hooks/use-current-building";
 import type { AppData } from "@/lib/data/types";
 import type { Building } from "@/lib/domain/models";
 
 import { selectPeopleRows, type PersonRow } from "../people";
 import { PersonAvatar } from "./person-avatar";
+import { InviteDialog, type InviteDialogState } from "./invite-dialog";
 import { PersonDialog } from "./person-dialog";
+import { WaitingToJoin } from "./waiting-to-join";
 
 export function PeopleView() {
   const current = useCurrentBuilding();
@@ -25,23 +30,48 @@ export function PeopleView() {
 
 function People({ data, building }: { data: AppData; building: Building }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  // Next.js keeps this page mounted but hidden after leaving it, as with back. Close the dialog
-  // then, so coming back shows the list, not someone's details left open.
-  useLayoutEffect(() => () => setOpenId(null), []);
+  const [invite, setInvite] = useState<InviteDialogState | null>(null);
+  // Next.js keeps this page mounted but hidden after leaving it, as with back. Close the dialogs
+  // then, so coming back shows the list, not someone's details or an old invite left open.
+  useLayoutEffect(
+    () => () => {
+      setOpenId(null);
+      setInvite(null);
+    },
+    [],
+  );
+  const startInvite = () => setInvite({ step: "create" });
   const { owners, members } = selectPeopleRows(data, building.id);
   // Looked up on each render, so the dialog follows changes, and closes if they're removed.
   const open = [...owners, ...members].find((row) => row.person.userId === openId) ?? null;
 
   return (
     <Page className="max-w-3xl">
-      <PageHeader eyebrow={building.name} title="People" />
+      <PageHeader
+        eyebrow={building.name}
+        title="People"
+        actions={
+          <Button onClick={startInvite} aria-haspopup="dialog">
+            <UserPlus data-icon="inline-start" />
+            Invite someone
+          </Button>
+        }
+      />
 
       <PeopleSection id="owners" title="Owners" description="They run the building and can see and change everything." rows={owners} onOpen={setOpenId} />
       {members.length > 0 ? (
         <PeopleSection id="members" title="Members" description="They see only the chores assigned to them." rows={members} onOpen={setOpenId} />
       ) : (
-        <EmptyState>No members yet. Inviting the people you share this building with is coming soon.</EmptyState>
+        <EmptyState className="flex flex-col items-center gap-3">
+          <span>No members yet. Invite the people you share this building with, then assign them chores.</span>
+          <Button variant="outline" onClick={startInvite} aria-haspopup="dialog">
+            <UserPlus data-icon="inline-start" />
+            Invite someone
+          </Button>
+        </EmptyState>
       )}
+
+      <WaitingToJoin invites={data.invites && selectInvites(data.invites, building.id)} onShowLink={setInvite} />
 
       <p className="text-sm text-muted-foreground">
         Looking for your plumber? People you hire are under{" "}
@@ -52,6 +82,7 @@ function People({ data, building }: { data: AppData; building: Building }) {
       </p>
 
       <PersonDialog row={open} data={data} building={building} onClose={() => setOpenId(null)} />
+      <InviteDialog state={invite} building={building} onChange={setInvite} />
     </Page>
   );
 }

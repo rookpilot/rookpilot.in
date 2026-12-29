@@ -289,8 +289,14 @@ function applyAction(state: AppData, action: DataAction): AppData {
       return {
         ...state,
         people: state.people.map((p) => (p.buildingId === action.buildingId && p.userId === action.userId ? { ...p, role: action.role } : p)),
+        invites: action.role === "member" ? withoutInvitesBy(state.invites, action.buildingId, action.userId) : state.invites,
       };
     case "removePerson":
-      return { ...state, ...withoutPerson(state, action.buildingId, action.userId) };
+      return { ...state, ...withoutPerson(state, action.buildingId, action.userId), invites: withoutInvitesBy(state.invites, action.buildingId, action.userId) };
   }
+}
+
+/** Without the invites someone made in a building, as the database does when an owner is made a member or removed. */
+function withoutInvitesBy(invites: AppData["invites"], buildingId: string, userId: string): AppData["invites"] {
+  return invites && invites.filter((i) => !(i.buildingId === buildingId && i.invitedBy === userId));
 }

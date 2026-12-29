@@ -53,6 +53,7 @@ export function fakeData(): AppData {
     people: [{ buildingId: "b1", userId: "user-1", name: "Pat", role: "owner" }],
     userId: "user-1",
     emails: {},
+    invites: [],
     memberOf: [],
     currentBuildingId: "b1",
     today: "2026-11-20",
