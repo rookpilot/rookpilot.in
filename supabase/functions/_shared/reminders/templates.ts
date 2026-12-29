@@ -2,6 +2,7 @@
 // One template per channel format. Email gets a subject and HTML; a text
 // channel (SMS, WhatsApp) would get a short one-liner from headline().
 
+import type { EmailMessage } from "../email/send.ts";
 import type { DueReminder, Milestone } from "./types.ts";
 
 const APP_URL = Deno.env.get("APP_URL") ?? "http://localhost:3000";
@@ -33,8 +34,6 @@ const PAGES = {
   project: { path: "/app/projects", label: "Open your projects" },
   repair: { path: "/app/repairs", label: "Open your repairs" },
 } as const;
-
-export type EmailMessage = { subject: string; html: string; text: string };
 
 export function emailTemplate(milestone: Milestone, r: DueReminder): EmailMessage {
   const subject = headline(milestone, r);

@@ -3,7 +3,7 @@
 // Each channel = how to format + how to send. Adding Slack later = one entry.
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { sendEmail } from "./channels/email.ts";
+import { sendEmail } from "../email/send.ts";
 import { emailTemplate } from "./templates.ts";
 import type { Channel, DueReminder, Milestone } from "./types.ts";
 

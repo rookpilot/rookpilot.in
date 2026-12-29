@@ -1,14 +1,16 @@
 "use client";
 
-import { Copy, RotateCw } from "lucide-react";
-import { useState } from "react";
+import { Copy, Ellipsis, Mail, RotateCw, X } from "lucide-react";
+import { useLayoutEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { daysLeft, describeLinkLife, inviteErrorMessage, inviteLink, ROLE_LABELS, type Invite } from "@/features/invites/invites";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { daysLeft, describeEmailed, describeLinkLife, inviteErrorMessage, inviteLink, ROLE_LABELS, type Invite } from "@/features/invites/invites";
 
 import { copyText, inviteActions } from "../invite-actions";
+import { notSentReason } from "../invite-batch";
 import type { InviteDialogState } from "./invite-dialog";
 
 interface WaitingToJoinProps {
@@ -18,7 +20,7 @@ interface WaitingToJoinProps {
   onShowLink: (state: InviteDialogState) => void;
 }
 
-/** "Waiting to join": invites not used yet, with Copy link (or Make a new link) and Cancel. */
+/** "Waiting to join": invites not used yet, with Copy link (or a new link), Resend email and Cancel. */
 export function WaitingToJoin({ invites, onShowLink }: WaitingToJoinProps) {
   const [confirming, setConfirming] = useState<Invite | null>(null);
   /** Invites being cancelled: their buttons are off until the list reloads without them. */
@@ -70,9 +72,10 @@ interface InviteRowProps {
 }
 
 function InviteRow({ invite, cancelling, onShowLink, onCancel }: InviteRowProps) {
-  const [renewing, setRenewing] = useState(false);
-  const busy = renewing || cancelling;
-  const expired = daysLeft(invite.expiresAt, new Date()) === 0;
+  const [working, setWorking] = useState<"renewing" | "sending" | null>(null);
+  const busy = working !== null || cancelling;
+  const now = new Date();
+  const expired = daysLeft(invite.expiresAt, now) === 0;
 
   async function copy() {
     if (await copyText(inviteLink(window.location.origin, invite.token))) toast.success(`Invite link for ${invite.email} copied.`);
@@ -80,31 +83,49 @@ function InviteRow({ invite, cancelling, onShowLink, onCancel }: InviteRowProps)
     else onShowLink({ step: "link", invite, copyFailed: true });
   }
 
+  async function resend() {
+    if (busy) return;
+    setWorking("sending");
+    try {
+      await inviteActions.sendEmail(invite.id);
+      toast.success(`Invite emailed to ${invite.email}.`);
+    } catch (error) {
+      toast.error(inviteErrorMessage(error, "The email didn't go out. Try again, or copy the link and send it yourself."));
+    } finally {
+      setWorking(null);
+    }
+  }
+
   async function renew() {
     if (busy) return;
-    setRenewing(true);
+    setWorking("renewing");
     try {
-      onShowLink({ step: "link", invite: await inviteActions.renew(invite.id) });
+      const { invite: renewed, emailError } = await inviteActions.renew(invite.id);
+      if (emailError) onShowLink({ step: "link", invite: renewed, emailFailed: notSentReason(emailError) });
+      else toast.success(`New link emailed to ${invite.email}. The old link no longer works.`);
     } catch (error) {
       toast.error(inviteErrorMessage(error, "Couldn't make a new link. Check your connection and try again."));
     } finally {
-      setRenewing(false);
+      setWorking(null);
     }
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-      <span className="min-w-0 flex-[1_1_12rem]">
+    <div className="flex items-center gap-3 px-4 py-3">
+      <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{invite.email}</span>
         <span className={expired ? "block text-xs text-overdue" : "block text-xs text-muted-foreground"}>
-          {ROLE_LABELS[invite.role]} · {describeLinkLife(invite.expiresAt, new Date())}
+          {ROLE_LABELS[invite.role]} · {describeLinkLife(invite.expiresAt, now)}
+        </span>
+        <span className="block text-xs text-muted-foreground" aria-live="polite">
+          {working === "sending" ? "Sending email…" : working === "renewing" ? "Making a new link…" : describeEmailed(invite.emailedAt, now)}
         </span>
       </span>
-      <span className="flex flex-wrap gap-2">
+      <span className="flex shrink-0 items-center gap-1">
         {expired ? (
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => void renew()} aria-label={`Make a new link for ${invite.email}`}>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void renew()} aria-label={`Make a new link for ${invite.email} and email it`}>
             <RotateCw data-icon="inline-start" />
-            {renewing ? "Making link…" : "Make a new link"}
+            New link
           </Button>
         ) : (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void copy()} aria-label={`Copy link for ${invite.email}`}>
@@ -112,18 +133,53 @@ function InviteRow({ invite, cancelling, onShowLink, onCancel }: InviteRowProps)
             Copy link
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-destructive hover:text-destructive"
-          disabled={busy}
-          onClick={onCancel}
-          aria-label={`Cancel invite for ${invite.email}`}
-        >
-          {cancelling ? "Cancelling…" : "Cancel"}
-        </Button>
+        <InviteMenu invite={invite} expired={expired} busy={busy} cancelling={cancelling} onResend={resend} onRenew={renew} onCancel={onCancel} />
       </span>
     </div>
+  );
+}
+
+interface InviteMenuProps {
+  invite: Invite;
+  expired: boolean;
+  busy: boolean;
+  cancelling: boolean;
+  onResend: () => void;
+  onRenew: () => void;
+  onCancel: () => void;
+}
+
+/** The less-used actions, so each row stays one line of buttons on a phone. */
+function InviteMenu({ invite, expired, busy, cancelling, onResend, onRenew, onCancel }: InviteMenuProps) {
+  const [open, setOpen] = useState(false);
+  // Close it when the page is hidden (Next.js keeps it mounted), like the dialogs.
+  useLayoutEffect(() => () => setOpen(false), []);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" disabled={busy} aria-label={`More for the invite to ${invite.email}`}>
+          <Ellipsis />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        {!expired && (
+          <>
+            <DropdownMenuItem onSelect={onResend}>
+              <Mail />
+              Resend email
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onRenew}>
+              <RotateCw />
+              Make a new link
+            </DropdownMenuItem>
+          </>
+        )}
+        <DropdownMenuItem variant="destructive" onSelect={onCancel}>
+          <X />
+          {cancelling ? "Cancelling…" : "Cancel invite"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

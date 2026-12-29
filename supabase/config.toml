@@ -437,3 +437,11 @@ entrypoint = "./functions/send-reminders/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/send-reminders/*.html" ]
+
+[functions.send-invite]
+enabled = true
+# The function checks the caller's login itself (withSupabase auth: "user"), and the browser's
+# CORS preflight carries no login, so the gateway's own check stays off.
+verify_jwt = false
+import_map = "./functions/send-invite/deno.json"
+entrypoint = "./functions/send-invite/index.ts"

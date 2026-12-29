@@ -14,7 +14,7 @@
     "db:stop": "supabase stop",
     "db:status": "supabase status",
     "db:reset": "supabase db reset",
-    "db:test": "supabase test db && SUPABASE_DB_TESTS=1 vitest run lib/data/remote.db.test.ts",
+    "db:test": "supabase test db && SUPABASE_DB_TESTS=1 vitest run lib/data/remote.db.test.ts supabase/tests/live/invite-emails.db.test.ts",
     "db:types": "supabase gen types typescript --local --schema public > lib/supabase/database.types.ts",
     "agent:graph": "tsx scripts/agent-graph.ts"
   },

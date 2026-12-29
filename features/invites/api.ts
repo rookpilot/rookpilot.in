@@ -46,12 +46,42 @@ export async function cancelInvite(supabase: Client, inviteId: string): Promise<
   if (error) throw error;
 }
 
+/** Emailing an invite failed. `hint` is a key of the invite errors, like "email_too_soon". */
+export class InviteEmailError extends Error {
+  constructor(
+    message: string,
+    readonly hint: string,
+  ) {
+    super(message);
+  }
+}
+
+/** The send-invite function's refusals the app tells apart. Anything else: it didn't go out. */
+const EMAIL_REFUSALS = ["email_too_soon", "email_limit_reached", "email_not_set_up", "invite_expired", "invite_not_found", "not_owner"];
+
+/**
+ * Emails an invite its link, through the send-invite edge function. Resolves only once the email
+ * service accepted it, with when. Throws an InviteEmailError otherwise, also when the function is
+ * missing or down, so inviting still works with Copy link.
+ */
+export async function sendInviteEmail(supabase: Client, inviteId: string): Promise<{ emailedAt: string | null }> {
+  const { data, error } = await supabase.functions.invoke<{ sent?: boolean; emailedAt?: string | null }>("send-invite", { body: { inviteId } });
+  if (!error && data?.sent === true) return { emailedAt: data.emailedAt ?? null };
+  // A refusal from the function carries {code, error}. A missing or broken function doesn't.
+  const context = (error as { context?: unknown } | null)?.context;
+  const body = context instanceof Response ? await context.json().catch(() => null) : null;
+  const known = typeof body?.code === "string" && EMAIL_REFUSALS.includes(body.code) ? body.code : "email_failed";
+  // An owner is told to make a new link; the join page's "expired" message is for the invitee.
+  const code = known === "invite_expired" ? "email_link_expired" : known;
+  throw new InviteEmailError(typeof body?.error === "string" ? body.error : "The email didn't go out.", code);
+}
+
 /** The invites of the buildings the person owns. The access rules return only those. */
 export async function loadInvites(supabase: Client, owned: string[]): Promise<Invite[]> {
   if (owned.length === 0) return [];
   const { data, error } = await supabase
     .from("building_invites")
-    .select("id, building_id, email, role, token, invited_by, created_at, expires_at")
+    .select("id, building_id, email, role, token, invited_by, created_at, expires_at, emailed_at")
     .in("building_id", owned)
     .order("created_at", { ascending: false })
     .order("id");
@@ -65,6 +95,7 @@ export async function loadInvites(supabase: Client, owned: string[]): Promise<In
     invitedBy: row.invited_by,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
+    emailedAt: row.emailed_at,
   }));
 }
 
