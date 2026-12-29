@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 
 import { dataReducer, type DataAction } from "./reducer";
 import { loadAppData, persist } from "./remote";
+import { saveErrorMessage } from "./save-errors";
 import type { AppData } from "./types";
 
 /*
@@ -129,6 +130,7 @@ function emptyData(): AppData {
     choreTurns: [],
     people: [],
     userId: signedIn,
+    emails: {},
     memberOf: [],
     currentBuildingId: null,
     today: toISODate(new Date()),
@@ -151,7 +153,7 @@ export function dispatch(action: DataAction) {
     .then(() => persist(supabase, action, before))
     .catch((error) => {
       console.error(`Saving "${action.type}" failed`, error);
-      toast.error("Couldn't save that change. Showing what's saved.");
+      toast.error(saveErrorMessage(error));
       if (signedIn) void load(signedIn);
     });
   // Nothing was on screen to update, or the database works out the rest (a chore's dates):

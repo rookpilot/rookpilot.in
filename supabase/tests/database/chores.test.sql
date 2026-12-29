@@ -67,9 +67,12 @@ select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000061');
 insert into public.buildings (id, name, type) values
   ('bbbbbbbb-0000-0000-0000-000000000061', 'Alex house', 'house'),
   ('bbbbbbbb-0000-0000-0000-000000000062', 'Cabin', 'house');
+-- Owners can't add people directly, so the test adds them as the database owner.
+reset role;
 insert into public.building_members (building_id, user_id) values
   ('bbbbbbbb-0000-0000-0000-000000000061', 'aaaaaaaa-0000-0000-0000-000000000062'),
   ('bbbbbbbb-0000-0000-0000-000000000061', 'aaaaaaaa-0000-0000-0000-000000000064');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000061');
 insert into public.spaces (id, building_id, name) values
   ('cccccccc-0000-0000-0000-000000000061', 'bbbbbbbb-0000-0000-0000-000000000061', 'Kitchen'),
   ('cccccccc-0000-0000-0000-000000000062', 'bbbbbbbb-0000-0000-0000-000000000062', 'Cabin porch');

@@ -20,7 +20,8 @@ interface CalendarViewOptions {
 
 /**
  * Which view and which week or month a calendar page shows. Both live in the URL so
- * back and links work; with no view in the URL, the last one picked on that page is used.
+ * back and links work, next to anything else the page keeps there. With no view in the URL,
+ * the last one picked on that page is used.
  */
 export function useCalendarView({ path, storageKey, defaultView, today }: CalendarViewOptions) {
   const router = useRouter();
@@ -32,7 +33,15 @@ export function useCalendarView({ path, storageKey, defaultView, today }: Calend
   const view: CalendarView = isCalendarView(viewParam) ? viewParam : isCalendarView(stored) ? stored : defaultView;
   const anchor: ISODate = dateParam && ISO_DATE.test(dateParam) ? dateParam : today;
 
-  const go = (nextView: CalendarView, date: ISODate) => router.replace(calendarHref(path, nextView, date), { scroll: false });
+  // Anything else in the URL, like the Chores tab's ?person=, stays.
+  const go = (nextView: CalendarView, date: ISODate) => {
+    const [, query] = calendarHref(path, nextView, date).split("?");
+    const next = new URLSearchParams(query);
+    params.forEach((value, key) => {
+      if (key !== "view" && key !== "date") next.set(key, value);
+    });
+    router.replace(`${path}?${next}`, { scroll: false });
+  };
 
   return {
     view,

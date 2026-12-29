@@ -226,6 +226,32 @@ describe.skipIf(!enabled)("files in Supabase Storage", () => {
     }
   }
 
+  it("loads the emails of everyone in the buildings the person owns, and nobody else's", async () => {
+    expect(state.emails).toMatchObject({ [ownerId]: "test@rookpilot.dev", [partnerId]: "partner@rookpilot.dev" });
+    // Partner owns Mom's house alone and is only a member of Elm Street, so sees just their own.
+    const data = await loadAppData(partner, today);
+    expect(data.emails).toEqual({ [partnerId]: "partner@rookpilot.dev" });
+  });
+
+  it("changes a role through the save code, and refuses to leave a building without an owner", async () => {
+    const setRole = (client: SupabaseClient<Database>, userId: string, role: "owner" | "member") =>
+      persist(client, { type: "setPersonRole", buildingId: elm, userId, role }, state);
+    await setRole(owner, partnerId, "owner");
+    try {
+      expect((await loadAppData(partner, today)).buildings.map((b) => b.id).sort()).toEqual([elm, moms].sort());
+    } finally {
+      await setRole(owner, partnerId, "member");
+    }
+    expect((await loadAppData(partner, today)).buildings.map((b) => b.id)).toEqual([moms]);
+    await expect(setRole(owner, ownerId, "member")).rejects.toMatchObject({ code: "P0001" });
+  });
+
+  it("counts a change the access rules skip as failed, so the screen reloads", async () => {
+    // Partner is only a member of Elm Street: the rules let the delete through but change nothing.
+    await expect(persist(partner, { type: "removePerson", buildingId: elm, userId: ownerId }, state)).rejects.toThrow("Nothing was changed");
+    await expect(persist(partner, { type: "setPersonRole", buildingId: elm, userId: partnerId, role: "owner" }, state)).rejects.toThrow("Nothing was changed");
+  });
+
   it("loads only the buildings the person owns, not ones they're a member of", async () => {
     const data = await loadAppData(partner, today);
     expect(data.buildings.map((b) => b.id)).toEqual([moms]);

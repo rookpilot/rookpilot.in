@@ -1,7 +1,56 @@
 import type { AppData } from "@/lib/data/types";
+import type { Person } from "@/lib/domain/chore";
 import { HOME_PATH, MY_CHORES_PATH } from "@/lib/supabase/routes";
 
 export const CHORES_PATH = "/app/chores";
+
+/*
+ * The Chores tab can be opened for one person, from the People tab: ?person=<user id> shows only
+ * their dates, and &add=1 also opens "Add a chore" with them picked. Both are in the URL so they
+ * survive a refresh and back. The filter chips keep ?person= up to date; closing the add dialog
+ * takes &add away, so it doesn't open again.
+ */
+const PERSON_PARAM = "person";
+const ADD_PARAM = "add";
+
+/** The Chores tab showing one person's dates, and with `add`, the add dialog open with them picked. */
+export function choresForHref(userId: string, { add = false }: { add?: boolean } = {}): string {
+  const params = new URLSearchParams({ [PERSON_PARAM]: userId });
+  if (add) params.set(ADD_PARAM, "1");
+  return `${CHORES_PATH}?${params}`;
+}
+
+/** Whose dates the URL asks for: someone in the building, nobody ("none"), or everyone. */
+export interface ChoresParams {
+  filter: "all" | "none" | (string & {});
+  /** The add dialog should be open. */
+  adding: boolean;
+  /** Who to pick in it: the person in the URL, if they're in the building. */
+  addFor: string | null;
+}
+
+/** Reads ?person= and &add= on the Chores tab. Someone who isn't in the building is ignored. */
+export function readChoresParams(params: Pick<URLSearchParams, "get">, people: Person[]): ChoresParams {
+  const person = params.get(PERSON_PARAM);
+  const known = person !== null && people.some((p) => p.userId === person);
+  return {
+    filter: person === "none" ? "none" : known ? person : "all",
+    adding: params.get(ADD_PARAM) === "1",
+    addFor: known ? person : null,
+  };
+}
+
+/** The same URL with a new filter, or without the add dialog. Other values, like the view, stay. */
+export function choresHrefWith(params: URLSearchParams, change: { filter?: string; adding?: false }): string {
+  const next = new URLSearchParams(params);
+  if (change.filter !== undefined) {
+    if (change.filter === "all") next.delete(PERSON_PARAM);
+    else next.set(PERSON_PARAM, change.filter);
+  }
+  if (change.adding === false) next.delete(ADD_PARAM);
+  const query = next.toString();
+  return query ? `${CHORES_PATH}?${query}` : CHORES_PATH;
+}
 
 /** What a page knows about the signed-in person's buildings. */
 export type Roles =

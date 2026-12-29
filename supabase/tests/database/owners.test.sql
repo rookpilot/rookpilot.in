@@ -18,7 +18,10 @@ $$;
 
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000051');
 insert into public.buildings (id, name, type) values ('bbbbbbbb-0000-0000-0000-000000000051', 'Alex house', 'house');
+-- Owners can't add people directly, so the test adds them as the database owner.
+reset role;
 insert into public.building_members (building_id, user_id) values ('bbbbbbbb-0000-0000-0000-000000000051', 'aaaaaaaa-0000-0000-0000-000000000052');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000051');
 
 -- With one owner, they can't leave, be demoted, or be removed.
 select throws_ok($$
@@ -41,7 +44,10 @@ $$, 'A member can leave');
 
 -- With two owners, one can leave, and then the other is the last.
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000051');
+-- Owners can't add people directly, so the test adds them as the database owner.
+reset role;
 insert into public.building_members (building_id, user_id, role) values ('bbbbbbbb-0000-0000-0000-000000000051', 'aaaaaaaa-0000-0000-0000-000000000053', 'owner');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000051');
 select lives_ok($$
   update public.building_members set role = 'member' where building_id = 'bbbbbbbb-0000-0000-0000-000000000051' and user_id = 'aaaaaaaa-0000-0000-0000-000000000053';
   update public.building_members set role = 'owner' where building_id = 'bbbbbbbb-0000-0000-0000-000000000051' and user_id = 'aaaaaaaa-0000-0000-0000-000000000053';

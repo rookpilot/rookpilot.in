@@ -17,7 +17,10 @@ $$;
 
 select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000021');
 insert into public.buildings (id, name, type) values ('bbbbbbbb-0000-0000-0000-000000000021', 'Alex house', 'house');
+-- Owners can't add people directly, so the test adds them as the database owner.
+reset role;
 insert into public.building_members (building_id, user_id) values ('bbbbbbbb-0000-0000-0000-000000000021', 'aaaaaaaa-0000-0000-0000-000000000022');
+select pg_temp.act_as('aaaaaaaa-0000-0000-0000-000000000021');
 
 select lives_ok($$
   insert into public.chats (id, building_id, title) values ('cccccccc-0000-0000-0000-000000000021', 'bbbbbbbb-0000-0000-0000-000000000021', 'Add a fire pit')

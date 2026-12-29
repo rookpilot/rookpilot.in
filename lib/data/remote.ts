@@ -58,6 +58,27 @@ export async function signedInRoles(supabase: Client): Promise<{ userId: string 
   return { userId, owned: ids("owner"), memberOf: ids("member") };
 }
 
+/**
+ * The emails of everyone in the buildings the person owns, one request per building, all at once.
+ * Only owners get them. The page works without them, so a failure leaves them out instead of
+ * failing the whole load.
+ */
+async function loadEmails(supabase: Client, owned: string[]): Promise<Record<string, string>> {
+  try {
+    const results = await Promise.all(
+      owned.map(async (buildingId) => {
+        const { data, error } = await supabase.rpc("building_people_emails", { p_building_id: buildingId });
+        if (error) throw error;
+        return data ?? [];
+      }),
+    );
+    return Object.fromEntries(results.flat().map((row) => [row.user_id, row.email]));
+  } catch (error) {
+    console.error("Loading emails failed", error);
+    return {};
+  }
+}
+
 /** How far back finished chore dates are loaded. Open ones are always loaded. */
 const CHORE_HISTORY_DAYS = 90;
 
@@ -69,7 +90,7 @@ const CHORE_HISTORY_DAYS = 90;
 export async function loadAppData(supabase: Client, today: ISODate): Promise<Omit<AppData, "currentBuildingId">> {
   const { userId, owned, memberOf } = await signedInRoles(supabase);
   const since = shiftDays(today, -CHORE_HISTORY_DAYS);
-  const [buildings, spaces, items, schedules, logs, work, contacts, attachments, chores, choreTurns, members, profiles] = await Promise.all([
+  const [buildings, spaces, items, schedules, logs, work, contacts, attachments, chores, choreTurns, members, profiles, emails] = await Promise.all([
     readAll((from, to) => supabase.from("buildings").select("*").in("id", owned).order("created_at").order("id").range(from, to)),
     readAll((from, to) =>
       supabase.from("spaces").select("*").in("building_id", owned).order("sort_order").order("created_at").order("id").range(from, to),
@@ -96,6 +117,7 @@ export async function loadAppData(supabase: Client, today: ISODate): Promise<Omi
     ),
     // Only the profiles of people who share a building are readable; they're matched to buildings below.
     readAll((from, to) => supabase.from("profiles").select("id, full_name").order("id").range(from, to)),
+    loadEmails(supabase, owned),
   ]);
   return {
     buildings: buildings.map(buildingFromRow),
@@ -109,6 +131,7 @@ export async function loadAppData(supabase: Client, today: ISODate): Promise<Omi
     chores: chores.map(choreFromRow),
     choreTurns: choreTurns.map(choreTurnFromRow),
     people: peopleFromRows(members, profiles),
+    emails,
     userId,
     memberOf,
     today,
@@ -120,6 +143,16 @@ const json = (value: unknown) => value as Json;
 async function run(request: PromiseLike<{ error: unknown }>) {
   const { error } = await request;
   if (error) throw error;
+}
+
+/**
+ * Like run, for a change the access rules may quietly skip, as when the person is no longer an
+ * owner. Changing nothing counts as failing, so the store reloads and shows what's saved.
+ */
+async function runChanging(request: PromiseLike<{ data: unknown[] | null; error: unknown }>) {
+  const { data, error } = await request;
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error("Nothing was changed. They may have left, or you may no longer be an owner.");
 }
 
 /**
@@ -260,5 +293,15 @@ async function saveRows(supabase: Client, action: DataAction, before: AppData): 
     case "handOffChoreTurn":
       // The generated types don't know to_user can be null, which unassigns the date.
       return run(supabase.rpc("hand_off_chore", { turn_id: action.id, to_user: action.toUserId as string }));
+
+    // The database unassigns their chores and dates (see withoutPerson in the reducer) and keeps an owner.
+    case "setPersonRole":
+      return runChanging(
+        supabase.from("building_members").update({ role: action.role }).eq("building_id", action.buildingId).eq("user_id", action.userId).select("user_id"),
+      );
+    case "removePerson":
+      return runChanging(
+        supabase.from("building_members").delete().eq("building_id", action.buildingId).eq("user_id", action.userId).select("user_id"),
+      );
   }
 }
