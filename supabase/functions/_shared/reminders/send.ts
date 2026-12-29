@@ -9,8 +9,11 @@ import type { Channel, DueReminder, Milestone } from "./types.ts";
 
 type Send = (milestone: Milestone, r: DueReminder, idempotencyKey: string) => Promise<string>;
 
+/** The address the emails' links open, without a trailing slash. */
+const APP_URL = (Deno.env.get("APP_URL") ?? "http://localhost:3000").replace(/\/+$/, "");
+
 const CHANNELS: Record<Channel, Send> = {
-  email: (milestone, r, key) => sendEmail(r.email, emailTemplate(milestone, r), key),
+  email: (milestone, r, key) => sendEmail(r.email, emailTemplate(milestone, r, APP_URL), key),
   // slack:    (milestone, r, key) => sendSlack(r.slack_webhook, slackTemplate(milestone, r)),
   // sms:      (milestone, r, key) => sendSms(r.phone, headline(milestone, r)),
 };
@@ -23,7 +26,16 @@ export async function sendMessage(db: SupabaseClient, milestone: Milestone, r: D
   for (const channel of r.channels) {
     const send = CHANNELS[channel];
     if (!send) continue;
-    const row = { user_id: r.user_id, schedule_id: r.schedule_id, work_id: r.work_id, milestone, due_on: r.due_on, channel };
+    // Exactly one of schedule_id, work_id and chore_turn_id is set: what the reminder is about.
+    const row = {
+      user_id: r.user_id,
+      schedule_id: r.schedule_id,
+      work_id: r.work_id,
+      chore_turn_id: r.chore_turn_id,
+      milestone,
+      due_on: r.due_on,
+      channel,
+    };
 
     // 1. Claim it first. The log's unique key means a rerun (or a slow
     //    overlapping run) can't send the same reminder twice.
@@ -36,7 +48,7 @@ export async function sendMessage(db: SupabaseClient, milestone: Milestone, r: D
 
     // 2. Send. One channel failing doesn't stop the others.
     try {
-      const key = [r.user_id, r.schedule_id ?? r.work_id, milestone, r.due_on, channel].join(":");
+      const key = [r.user_id, r.schedule_id ?? r.work_id ?? r.chore_turn_id, milestone, r.due_on, channel].join(":");
       const providerId = await send(milestone, r, key);
       await db.from("notification_log").update({ provider_id: providerId }).eq("id", claim.id);
       results.push({ channel, ok: true });

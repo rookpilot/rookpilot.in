@@ -309,17 +309,23 @@ isOneToOne: false
                   ]
                 },"notification_log": {
                   Row: {
-                    "channel": string,"due_on": string,"id": number,"milestone": string,"provider_id": string | null,"schedule_id": string | null,"sent_at": string,"user_id": string,"work_id": string | null
+                    "channel": string,"chore_turn_id": string | null,"due_on": string,"id": number,"milestone": string,"provider_id": string | null,"schedule_id": string | null,"sent_at": string,"user_id": string,"work_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "channel": string,"due_on": string,"id"?: never,"milestone": string,"provider_id"?: string | null,"schedule_id"?: string | null,"sent_at"?: string,"user_id": string,"work_id"?: string | null
+                    "channel": string,"chore_turn_id"?: string | null,"due_on": string,"id"?: never,"milestone": string,"provider_id"?: string | null,"schedule_id"?: string | null,"sent_at"?: string,"user_id": string,"work_id"?: string | null
                   }
                   Update: {
-                    "channel"?: string,"due_on"?: string,"id"?: never,"milestone"?: string,"provider_id"?: string | null,"schedule_id"?: string | null,"sent_at"?: string,"user_id"?: string,"work_id"?: string | null
+                    "channel"?: string,"chore_turn_id"?: string | null,"due_on"?: string,"id"?: never,"milestone"?: string,"provider_id"?: string | null,"schedule_id"?: string | null,"sent_at"?: string,"user_id"?: string,"work_id"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "notification_log_chore_turn_id_fkey"
+      columns: ["chore_turn_id"]
+isOneToOne: false
+      referencedRelation: "chore_turns"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "notification_log_schedule_id_fkey"
       columns: ["schedule_id"]
 isOneToOne: false
@@ -335,14 +341,14 @@ isOneToOne: false
                   ]
                 },"notification_settings": {
                   Row: {
-                    "created_at": string,"email_enabled": boolean,"milestones": (string)[],"time_zone": string,"updated_at": string,"user_id": string
+                    "chore_emails": boolean,"created_at": string,"email_enabled": boolean,"milestones": (string)[],"time_zone": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"email_enabled"?: boolean,"milestones"?: (string)[],"time_zone"?: string,"updated_at"?: string,"user_id"?: string
+                    "chore_emails"?: boolean,"created_at"?: string,"email_enabled"?: boolean,"milestones"?: (string)[],"time_zone"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"email_enabled"?: boolean,"milestones"?: (string)[],"time_zone"?: string,"updated_at"?: string,"user_id"?: string
+                    "chore_emails"?: boolean,"created_at"?: string,"email_enabled"?: boolean,"milestones"?: (string)[],"time_zone"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -528,7 +534,7 @@ isOneToOne: false
                            },
 "reminders_due":
 { Args: { "p_milestone": string }; Returns: {
-              "building": string,"channels": (string)[],"days_until": number,"due_on": string,"email": string,"item": string,"kind": string,"room": string,"schedule_id": string,"task": string,"user_id": string,"work_id": string
+              "building": string,"channels": (string)[],"chore_turn_id": string,"days_until": number,"due_on": string,"email": string,"item": string,"kind": string,"notes": string,"role": string,"room": string,"schedule_id": string,"task": string,"user_id": string,"work_id": string
             }[]
                            },
 "renew_invite":

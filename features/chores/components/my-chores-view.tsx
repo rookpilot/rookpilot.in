@@ -15,6 +15,7 @@ import { CalendarLegend, type LegendKey } from "@/features/schedule/components/e
 import { MonthCalendar } from "@/features/schedule/components/month-calendar";
 import { WeekCalendar } from "@/features/schedule/components/week-calendar";
 import type { CalendarEvent } from "@/features/schedule/events";
+import { useSaveTimeZone } from "@/features/settings/hooks/use-save-time-zone";
 import { useCalendarView } from "@/hooks/use-calendar-view";
 import { reloadAppDataFresh } from "@/lib/data/store";
 import { visibleRange } from "@/lib/calendar";
@@ -48,6 +49,8 @@ const LEGEND: LegendKey[] = [
 export function MyChoresView() {
   const router = useRouter();
   const { snapshot, store } = useMyChores();
+  // For chore emails: their own "today", if they have no time zone saved yet. In the background.
+  useSaveTimeZone();
   const { status, data, today } = snapshot;
   const roles: Roles =
     status === "failed" && !data

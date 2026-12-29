@@ -14,12 +14,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAccount, useSignOut } from "@/features/auth/hooks/use-account";
+import { useChoreEmails } from "@/features/settings/hooks/use-chore-emails";
 import { HOME_PATH, MY_CHORES_PATH } from "@/lib/supabase/routes";
 
-/** The member page's header: the logo, and a menu with who's signed in, a way back to their buildings, and Log out. */
+import { ChoreEmailsMenuItem } from "./chore-emails-menu-item";
+
+/**
+ * The member page's header: the logo, and a menu with who's signed in, the chore emails switch,
+ * a way back to their buildings, and Log out.
+ */
 export function MyChoresHeader({ ownsBuilding }: { ownsBuilding: boolean }) {
   const account = useAccount();
   const signOut = useSignOut();
+  const choreEmails = useChoreEmails();
   const who = account?.name || account?.email || "";
 
   return (
@@ -32,9 +39,11 @@ export function MyChoresHeader({ ownsBuilding }: { ownsBuilding: boolean }) {
               <Menu />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-56">
+          <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
             {who && <DropdownMenuLabel className="truncate">{who}</DropdownMenuLabel>}
             {who && <DropdownMenuSeparator />}
+            <ChoreEmailsMenuItem on={choreEmails.on} save={(on) => void choreEmails.save(on)} />
+            <DropdownMenuSeparator />
             {ownsBuilding && (
               <DropdownMenuItem asChild className="min-h-11 sm:min-h-8">
                 <Link href={HOME_PATH}>

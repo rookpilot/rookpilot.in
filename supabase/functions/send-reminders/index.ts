@@ -1,6 +1,7 @@
 // supabase/functions/send-reminders/index.ts
 // One reminder job. Each cron entry calls it with its milestone:
 //   {"milestone": "7_days"} | {"milestone": "today"} | {"milestone": "overdue"}
+// Every run first keeps repeating chores' dates 8 weeks ahead (fill_chore_turns), then sends.
 
 // Types for the Supabase edge runtime (Deno.env, etc.) in your editor.
 import "@supabase/functions-js/edge-runtime.d.ts";
@@ -14,6 +15,17 @@ export default {
     const { milestone } = await req.json().catch(() => ({}));
     if (!isMilestone(milestone)) {
       return Response.json({ error: "Send {\"milestone\": \"7_days\" | \"today\" | \"overdue\"}" }, { status: 400 });
+    }
+
+    // Repeating chores only have dates 8 weeks ahead of when they were saved: add the missing
+    // ones. A failure here mustn't stop the reminders, so it's only logged.
+    let filled: number | null = null;
+    try {
+      const fill = await ctx.supabaseAdmin.rpc("fill_chore_turns");
+      if (fill.error) console.error("Filling chore dates failed", fill.error.message);
+      else filled = fill.data as number;
+    } catch (error) {
+      console.error("Filling chore dates failed", error);
     }
 
     // findDue: the database works out who should hear about what (built in PR R1).
@@ -32,6 +44,7 @@ export default {
       sent: results.filter((r) => r.ok && !r.skipped).length,
       skipped: results.filter((r) => r.skipped).length,
       failed: failed.length,
+      chore_dates_added: filled,
     });
   }),
 };

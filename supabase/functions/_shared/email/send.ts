@@ -5,7 +5,9 @@
 // (Mailpit, http://127.0.0.1:54324) so emails can be read without a Resend domain. That only
 // works against local Supabase; anywhere else it refuses to send at all.
 
-export type EmailMessage = { subject: string; html: string; text: string };
+import type { EmailMessage } from "./message.ts";
+
+export type { EmailMessage };
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const FROM = Deno.env.get("REMINDERS_FROM") ?? "Rookpilot <onboarding@resend.dev>";

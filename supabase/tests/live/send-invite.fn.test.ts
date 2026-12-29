@@ -142,7 +142,7 @@ describe.skipIf(!enabled)("the send-reminders function still", () => {
     const response = await call(secretKey(), { milestone: "overdue" });
     expect(response.status).toBe(200);
     const result = await response.json();
-    expect(Object.keys(result).sort()).toEqual(["failed", "found", "milestone", "sent", "skipped"]);
+    expect(Object.keys(result).sort()).toEqual(["chore_dates_added", "failed", "found", "milestone", "sent", "skipped"]);
     expect(result.sent).toBeGreaterThanOrEqual(1);
     expect((await mailTo(person.email)).subject).toBe("Replace filter (Furnace) is overdue");
     // A second run doesn't send it again.
