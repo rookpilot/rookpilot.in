@@ -1,4 +1,6 @@
-import { CalendarDays, DoorOpen, Hammer, History, House, ListChecks, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
+import { CalendarDays, ClipboardCheck, DoorOpen, Hammer, History, House, ListChecks, Settings, Users, Wrench, type LucideIcon } from "lucide-react";
+
+import { MY_CHORES_PATH } from "@/lib/supabase/routes";
 
 export interface NavItem {
   label: string;
@@ -39,6 +41,12 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+/** Shown only to someone who is also a member of a building, to switch to their own chores. */
+export const MEMBER_NAV_GROUP: NavGroup = {
+  label: "As a member",
+  items: [{ label: "My chores", href: MY_CHORES_PATH, icon: ClipboardCheck }],
+};
 
 /** Home only matches exactly; other tabs also match their sub-pages. */
 export function isActive(href: string, pathname: string): boolean {

@@ -1,8 +1,9 @@
 -- Local sample data, loaded by `npx supabase db reset`. Never runs on the hosted project.
 --
--- Two test logins, both with the password "password123":
+-- Three test logins, all with the password "password123":
 --   test@rookpilot.dev     owns Elm Street house
 --   partner@rookpilot.dev  owns Mom's house, and is a member of Elm Street house (sees only the building, its rooms and people, and their own chores)
+--   member@rookpilot.dev   only a member of Elm Street house, so they land on /my-chores
 
 -- Accounts
 insert into auth.users (
@@ -16,13 +17,16 @@ values
    '{"provider": "email", "providers": ["email"]}', '{"full_name": "Test Owner"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', '22222222-2222-2222-2222-222222222222', 'authenticated', 'authenticated',
    'partner@rookpilot.dev', extensions.crypt('password123', extensions.gen_salt('bf')), now(),
-   '{"provider": "email", "providers": ["email"]}', '{"full_name": "Test Partner"}', now(), now(), '', '', '', '');
+   '{"provider": "email", "providers": ["email"]}', '{"full_name": "Test Partner"}', now(), now(), '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', '33333333-3333-3333-3333-333333333333', 'authenticated', 'authenticated',
+   'member@rookpilot.dev', extensions.crypt('password123', extensions.gen_salt('bf')), now(),
+   '{"provider": "email", "providers": ["email"]}', '{"full_name": "Test Member"}', now(), now(), '', '', '', '');
 
 insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
 select gen_random_uuid(), id, id::text, 'email',
        jsonb_build_object('sub', id::text, 'email', email, 'email_verified', true), now(), now(), now()
 from auth.users
-where id in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
+where id in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333');
 
 -- Buildings. Creating one makes created_by its owner.
 insert into public.buildings (id, name, type, address_line1, city, region, postal_code, country, beds, baths, year_built, sqft, created_by)
@@ -33,7 +37,9 @@ values
    2, 1, 1978, 1200, '22222222-2222-2222-2222-222222222222');
 
 insert into public.building_members (building_id, user_id, role)
-values ('b0000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'member');
+values
+  ('b0000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'member'),
+  ('b0000000-0000-0000-0000-000000000001', '33333333-3333-3333-3333-333333333333', 'member');
 
 -- Rooms
 insert into public.spaces (id, building_id, name, kind, sort_order)
@@ -123,3 +129,12 @@ select private.add_chore_turns(id, current_date, current_date + 56)
 from public.chores where repeat ->> 'kind' <> 'once';
 select private.add_chore_turns(id, starts_on, starts_on)
 from public.chores where repeat ->> 'kind' = 'once';
+
+-- The member's chore, from a few days back so two dates are already overdue.
+insert into public.chores (id, building_id, title, notes, space_id, assignee_id, repeat, starts_on)
+values
+  ('ca000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Sweep the front steps', 'The broom is behind the garage door.',
+   '50000000-0000-0000-0000-000000000001', '33333333-3333-3333-3333-333333333333',
+   '{"kind": "days", "count": 2}', current_date - 4);
+
+select private.add_chore_turns('ca000000-0000-0000-0000-000000000004', current_date - 4, current_date + 56);

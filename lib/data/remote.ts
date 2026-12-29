@@ -35,7 +35,7 @@ type Client = SupabaseClient<Database>;
 /** The API returns at most this many rows per request, so longer lists are read in pages. */
 const PAGE_SIZE = 1000;
 
-async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+export async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
   const rows: T[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await page(from, from + PAGE_SIZE - 1);
@@ -45,15 +45,17 @@ async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
-/** Who's signed in, and the buildings they own. */
-async function signedInOwner(supabase: Client): Promise<{ userId: string | null; owned: string[] }> {
-  const { data } = await supabase.auth.getClaims();
+/** Who's signed in, the buildings they own, and the ones they're only a member of. */
+export async function signedInRoles(supabase: Client): Promise<{ userId: string | null; owned: string[]; memberOf: string[] }> {
+  const { data, error } = await supabase.auth.getClaims();
+  if (error) throw error;
   const userId = data?.claims?.sub ?? null;
-  if (!userId) return { userId, owned: [] };
+  if (!userId) return { userId, owned: [], memberOf: [] };
   const rows = await readAll((from, to) =>
-    supabase.from("building_members").select("building_id").eq("user_id", userId).eq("role", "owner").order("building_id").range(from, to),
+    supabase.from("building_members").select("building_id, role").eq("user_id", userId).order("building_id").range(from, to),
   );
-  return { userId, owned: rows.map((row) => row.building_id) };
+  const ids = (role: string) => rows.filter((row) => row.role === role).map((row) => row.building_id);
+  return { userId, owned: ids("owner"), memberOf: ids("member") };
 }
 
 /** How far back finished chore dates are loaded. Open ones are always loaded. */
@@ -65,7 +67,7 @@ const CHORE_HISTORY_DAYS = 90;
  * filtered to owned buildings here, and so are chores, whose own dates a member can read anywhere.
  */
 export async function loadAppData(supabase: Client, today: ISODate): Promise<Omit<AppData, "currentBuildingId">> {
-  const { userId, owned } = await signedInOwner(supabase);
+  const { userId, owned, memberOf } = await signedInRoles(supabase);
   const since = shiftDays(today, -CHORE_HISTORY_DAYS);
   const [buildings, spaces, items, schedules, logs, work, contacts, attachments, chores, choreTurns, members, profiles] = await Promise.all([
     readAll((from, to) => supabase.from("buildings").select("*").in("id", owned).order("created_at").order("id").range(from, to)),
@@ -108,6 +110,7 @@ export async function loadAppData(supabase: Client, today: ISODate): Promise<Omi
     choreTurns: choreTurns.map(choreTurnFromRow),
     people: peopleFromRows(members, profiles),
     userId,
+    memberOf,
     today,
   };
 }

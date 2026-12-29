@@ -52,6 +52,7 @@ export function fakeData(): AppData {
     choreTurns: [],
     people: [{ buildingId: "b1", userId: "user-1", name: "Pat", role: "owner" }],
     userId: "user-1",
+    memberOf: [],
     currentBuildingId: "b1",
     today: "2026-11-20",
   };

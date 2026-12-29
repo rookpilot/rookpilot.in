@@ -24,6 +24,8 @@ let loadToken = 0;
 /** Saves run one after another. Loads wait for them, so they never miss a change. */
 let saves: Promise<void> = Promise.resolve();
 let started = false;
+/** The last load for the signed-in person failed, and nothing is loaded. */
+let loadFailed = false;
 const listeners = new Set<() => void>();
 
 const SELECTED_BUILDING_KEY = "rookpilot:building";
@@ -65,10 +67,15 @@ async function load(userId: string) {
     const current = loaded.buildings.some((b) => b.id === remembered) ? remembered : (loaded.buildings[0]?.id ?? null);
     data = { ...loaded, currentBuildingId: current };
     loadedFor = userId;
+    loadFailed = false;
     emit();
   } catch (error) {
     if (token !== loadToken) return;
     console.error("Loading data failed", error);
+    if (!data) {
+      loadFailed = true;
+      emit();
+    }
     toast.error("Couldn't load your buildings. Check your connection and refresh the page.");
   }
 }
@@ -84,6 +91,7 @@ function start() {
     if (userId !== loadedFor) {
       data = null;
       loadedFor = null;
+      loadFailed = false;
       emit();
     }
     // Leave the auth callback before querying, as Supabase recommends.
@@ -121,6 +129,7 @@ function emptyData(): AppData {
     choreTurns: [],
     people: [],
     userId: signedIn,
+    memberOf: [],
     currentBuildingId: null,
     today: toISODate(new Date()),
   };
@@ -158,6 +167,40 @@ export function reloadAppData() {
 /** All app data, or null while loading. */
 export function useAppData(): AppData | null {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
+/**
+ * Drops what's loaded and loads again, for when another page has just read the person's
+ * buildings fresh and is sending them to the owner app. Without this the owner app would
+ * decide from what it loaded earlier, and if their roles changed since, the two pages could
+ * send them back and forth. The page shows its loading state until the new load lands; the
+ * selected building is still remembered, and the load waits for pending saves as usual.
+ * Nothing to do if nothing has loaded or started yet: the owner app's first load is fresh.
+ */
+export function reloadAppDataFresh() {
+  if (!started) return;
+  data = null;
+  loadFailed = false;
+  emit();
+  if (signedIn) void load(signedIn);
+}
+
+/** What's loaded and whether the last load failed, read outside React, as the tests do. */
+export function appDataState(): { data: AppData | null; failed: boolean } {
+  start();
+  return { data, failed: loadFailed };
+}
+
+/** Whether loading failed with nothing loaded, so the page can tell that apart from still loading. */
+export function useAppDataFailed(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      start();
+      return loadFailed;
+    },
+    () => false,
+  );
 }
 
 export const newId = () => crypto.randomUUID();
