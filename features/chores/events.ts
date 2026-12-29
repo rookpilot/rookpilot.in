@@ -69,16 +69,17 @@ export function selectChoreEvents(data: AppData, buildingId: string, filter: Per
   for (const { turn, chore } of selectTurns(data, buildingId, filter)) {
     if (turn.dueOn < from || turn.dueOn > to) continue;
     const status = turnStatus(turn, data.today);
-    const who = personName(data, buildingId, turn.assigneeId);
+    // A finished date whose person has left has nobody on it, which isn't worth saying.
+    const showWho = turn.assigneeId !== null || !turn.doneAt;
     const event: CalendarEvent = {
       type: "chore",
       key: turn.id,
       date: turn.dueOn,
-      label: `${chore.title} · ${who}`,
+      label: showWho ? `${chore.title} · ${personName(data, buildingId, turn.assigneeId)}` : chore.title,
       turn,
       status,
       // Color isn't the only signal: the status is in the name too.
-      ariaLabel: `${chore.title}, ${whoLabel(data, turn)}, ${STATUS_WORDS[status]}. Open details`,
+      ariaLabel: [chore.title, showWho && whoLabel(data, turn), STATUS_WORDS[status]].filter(Boolean).join(", ") + ". Open details",
     };
     const day = byDay.get(turn.dueOn);
     if (day) day.push(event);

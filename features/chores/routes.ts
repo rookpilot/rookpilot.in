@@ -40,6 +40,16 @@ export function readChoresParams(params: Pick<URLSearchParams, "get">, people: P
   };
 }
 
+/**
+ * Whether the add dialog the URL asks for shows. Closing it remembers the URL it was closed at,
+ * so it stays shut while router.replace takes &add=1 away. Once the URL has no &add=1, that's
+ * forgotten, so following the same link again opens it again. `closedAt` is what to remember next.
+ */
+export function urlAddDialog(adding: boolean, query: string, closedAt: string | null): { open: boolean; closedAt: string | null } {
+  if (!adding) return { open: false, closedAt: null };
+  return { open: closedAt !== query, closedAt };
+}
+
 /** The same URL with a new filter, or without the add dialog. Other values, like the view, stay. */
 export function choresHrefWith(params: URLSearchParams, change: { filter?: string; adding?: false }): string {
   const next = new URLSearchParams(params);

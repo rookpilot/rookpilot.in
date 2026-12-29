@@ -84,11 +84,16 @@ function TurnDetails({ entry, data, people, onClose, onComplete, onReopen, onHan
         <DialogDescription>{[when, room].filter(Boolean).join(" · ")}</DialogDescription>
       </DialogHeader>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
-        <dt className="text-muted-foreground">Who</dt>
-        <dd>
-          {turn.assigneeId ? name(turn.assigneeId) : "Nobody yet"}
-          {turn.handedFrom && <span className="text-muted-foreground">, handed over by {name(turn.handedFrom)}</span>}
-        </dd>
+        {/* A finished date whose person has left has nobody on it; the Done row says who did it. */}
+        {(turn.assigneeId || !turn.doneAt) && (
+          <>
+            <dt className="text-muted-foreground">Who</dt>
+            <dd>
+              {turn.assigneeId ? name(turn.assigneeId) : "Nobody yet"}
+              {turn.handedFrom && <span className="text-muted-foreground">, handed over by {name(turn.handedFrom)}</span>}
+            </dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Repeats</dt>
         <dd>{chore.active ? describeRepeat(chore.repeat) : `${describeRepeat(chore.repeat)} (paused)`}</dd>
         {turn.doneAt && (

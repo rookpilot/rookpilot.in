@@ -46,4 +46,21 @@ describe("chore selectors", () => {
     expect(events[0]).toMatchObject({ type: "chore", label: "Take out trash · Maya", status: "today" });
     expect(events[0].type === "chore" && events[0].ariaLabel).toBe("Take out trash, Maya, due today. Open details");
   });
+
+  it("names nobody on a finished date whose person has left, but still on open unassigned ones", () => {
+    const data = createSampleData(TODAY);
+    // turn-trash-past is done by Maya, seven days ago. Removing her leaves it with nobody on it.
+    const past = data.choreTurns.find((t) => t.id === "turn-trash-past")!;
+    past.assigneeId = null;
+    const event = (id: string, from: string) => selectChoreEvents(data, "elm", "all", from, TODAY).get(from)?.find((e) => e.key === id);
+    const done = event("turn-trash-past", past.dueOn)!;
+    if (done.type !== "chore") throw new Error("Expected a chore");
+    expect(done.label).toBe("Take out trash");
+    expect(done.ariaLabel).toBe("Take out trash, done. Open details");
+
+    const open = { ...past, id: "open-nobody", doneAt: null, doneBy: null };
+    data.choreTurns.push(open);
+    expect(event("open-nobody", past.dueOn)!.label).toBe("Take out trash · Unassigned");
+  });
 });
+

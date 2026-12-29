@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
@@ -27,7 +27,7 @@ import type { Building } from "@/lib/domain/models";
 
 import { createChoreActions } from "../actions";
 import { groupTurns, selectChoreEvents, selectChores, selectPeople, selectTurns, type PersonFilter, type TurnEntry } from "../events";
-import { CHORES_PATH, choresHrefWith, readChoresParams } from "../routes";
+import { CHORES_PATH, choresHrefWith, readChoresParams, urlAddDialog } from "../routes";
 import { AllChores } from "./all-chores";
 import { ChoreDialog } from "./chore-dialog";
 import { ChoreList } from "./chore-list";
@@ -64,7 +64,19 @@ function Chores({ data, building }: { data: AppData; building: Building }) {
   const [editingState, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Chore | null>(null);
   // The URL whose add dialog was just closed, so it stays closed until the URL catches up.
-  const [closedAddFor, setClosedAddFor] = useState<string | null>(null);
+  const [closedAddAt, setClosedAddAt] = useState<string | null>(null);
+
+  // Next.js keeps this page mounted but hidden after leaving it. Dialogs are passing moments, so
+  // close them when it's hidden: coming back shows the page itself, not a dialog left open.
+  useLayoutEffect(
+    () => () => {
+      setOpenTurnId(null);
+      setEditing(null);
+      setDeleting(null);
+      setClosedAddAt(null);
+    },
+    [],
+  );
 
   const actions = createChoreActions(data, building);
   const people = selectPeople(data, building.id);
@@ -72,7 +84,9 @@ function Chores({ data, building }: { data: AppData; building: Building }) {
   const fromUrl = readChoresParams(params, people);
   const filter: PersonFilter = fromUrl.filter;
   const setFilter = (next: PersonFilter) => router.replace(choresHrefWith(params, { filter: next }), { scroll: false });
-  const addingFromUrl = fromUrl.adding && closedAddFor !== params.toString();
+  const urlAdd = urlAddDialog(fromUrl.adding, params.toString(), closedAddAt);
+  if (urlAdd.closedAt !== closedAddAt) setClosedAddAt(urlAdd.closedAt);
+  const addingFromUrl = urlAdd.open;
   const editing: Editing = editingState ?? (addingFromUrl ? { mode: "add" } : null);
 
   const chores = selectChores(data, building.id);
@@ -85,7 +99,7 @@ function Chores({ data, building }: { data: AppData; building: Building }) {
   function closeEditing() {
     setEditing(null);
     if (fromUrl.adding) {
-      setClosedAddFor(params.toString());
+      setClosedAddAt(params.toString());
       router.replace(choresHrefWith(params, { adding: false }), { scroll: false });
     }
   }

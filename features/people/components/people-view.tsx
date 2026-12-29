@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Page } from "@/components/layout/page";
@@ -25,6 +25,9 @@ export function PeopleView() {
 
 function People({ data, building }: { data: AppData; building: Building }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  // Next.js keeps this page mounted but hidden after leaving it, as with back. Close the dialog
+  // then, so coming back shows the list, not someone's details left open.
+  useLayoutEffect(() => () => setOpenId(null), []);
   const { owners, members } = selectPeopleRows(data, building.id);
   // Looked up on each render, so the dialog follows changes, and closes if they're removed.
   const open = [...owners, ...members].find((row) => row.person.userId === openId) ?? null;

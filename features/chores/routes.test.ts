@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { choresForHref, choresHrefWith, myChoresArrival, ownerAppArrival, readChoresParams, type Roles } from "./routes";
+import { choresForHref, choresHrefWith, myChoresArrival, ownerAppArrival, readChoresParams, urlAddDialog, type Roles } from "./routes";
 
 const ready = (ownsBuilding: boolean, memberSomewhere: boolean): Roles => ({ status: "ready", ownsBuilding, memberSomewhere });
 
@@ -81,3 +81,23 @@ describe("the Chores tab's URL for one person", () => {
     expect(choresHrefWith(new URLSearchParams("person=maya"), { filter: "all" })).toBe("/app/chores");
   });
 });
+
+describe("urlAddDialog", () => {
+  const link = "person=maya&add=1";
+
+  it("opens, stays shut once closed while the URL catches up, then opens again for the same link", () => {
+    // Following the link opens it.
+    expect(urlAddDialog(true, link, null)).toEqual({ open: true, closedAt: null });
+    // Closed: remembered, so it doesn't flash open before &add=1 is gone.
+    expect(urlAddDialog(true, link, link)).toEqual({ open: false, closedAt: link });
+    // The URL caught up: forgotten.
+    expect(urlAddDialog(false, "person=maya", link)).toEqual({ open: false, closedAt: null });
+    // The same link again opens it.
+    expect(urlAddDialog(true, link, null)).toEqual({ open: true, closedAt: null });
+  });
+
+  it("opens for a different link even before the last close was forgotten", () => {
+    expect(urlAddDialog(true, "person=leo&add=1", link)).toEqual({ open: true, closedAt: link });
+  });
+});
+
