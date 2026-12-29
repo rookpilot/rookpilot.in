@@ -6,6 +6,7 @@ import { useCallback, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { afterLoginPath, afterSignupPath } from "@/lib/supabase/routes";
 
+import { startGoogleSignIn } from "../google";
 import { authErrorMessage } from "../messages";
 import type { AuthFormErrors, AuthFormValues, AuthMode } from "../types";
 import { validateAuthForm } from "../validation";
@@ -87,16 +88,11 @@ export function useAuthForm(mode: AuthMode) {
   async function continueWithGoogle() {
     setPending(true);
     setFormError(null);
-    const callback = new URL("/auth/callback", window.location.origin);
-    callback.searchParams.set("next", afterAuthPath(mode));
-    const { error } = await createClient().auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: callback.toString() },
-    });
+    const error = await startGoogleSignIn(afterAuthPath(mode));
     // On success the browser is already leaving for Google.
     if (error) {
       setPending(false);
-      setFormError(authErrorMessage(error.code));
+      setFormError(error);
     }
   }
 

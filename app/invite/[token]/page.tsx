@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { PageLoading } from "@/components/page-loading";
+import { InviteLoading } from "@/features/invites/components/invite-frame";
 import { JoinInvite } from "@/features/invites/components/join-invite";
 
 /**
@@ -9,7 +9,7 @@ import { JoinInvite } from "@/features/invites/components/join-invite";
  */
 export default function InvitePage() {
   return (
-    <Suspense fallback={<PageLoading label="Loading your invite" />}>
+    <Suspense fallback={<InviteLoading />}>
       <JoinInvite />
     </Suspense>
   );
