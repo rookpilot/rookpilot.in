@@ -131,6 +131,7 @@ function emptyData(): AppData {
     people: [],
     userId: signedIn,
     emails: {},
+    invites: [],
     memberOf: [],
     currentBuildingId: null,
     today: toISODate(new Date()),
@@ -161,9 +162,12 @@ export function dispatch(action: DataAction) {
   if ((!data || action.type === "saveChore") && signedIn) void load(signedIn);
 }
 
-/** Loads everything again, for changes made somewhere else, like the assistant saving on the server. */
-export function reloadAppData() {
-  if (signedIn) void load(signedIn);
+/**
+ * Loads everything again, for changes made somewhere else, like the assistant saving on the
+ * server or an invite being created. Resolves once the new data is on screen (or the load failed).
+ */
+export function reloadAppData(): Promise<void> {
+  return signedIn ? load(signedIn) : Promise.resolve();
 }
 
 /** All app data, or null while loading. */
@@ -178,8 +182,10 @@ export function useAppData(): AppData | null {
  * send them back and forth. The page shows its loading state until the new load lands; the
  * selected building is still remembered, and the load waits for pending saves as usual.
  * Nothing to do if nothing has loaded or started yet: the owner app's first load is fresh.
+ * With `selectBuildingId`, that building is the one shown once the load lands, as after joining it.
  */
-export function reloadAppDataFresh() {
+export function reloadAppDataFresh({ selectBuildingId }: { selectBuildingId?: string } = {}) {
+  if (selectBuildingId) rememberBuilding(selectBuildingId);
   if (!started) return;
   data = null;
   loadFailed = false;

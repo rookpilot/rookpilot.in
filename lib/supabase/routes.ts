@@ -19,7 +19,9 @@ export function authRedirect(pathname: string, search: string, signedIn: boolean
     return `${LOGIN_PATH}?next=${encodeURIComponent(pathname + search)}`;
   }
   if (signedIn && AUTH_PAGES.some((p) => matches(pathname, p))) {
-    return HOME_PATH;
+    // Someone already signed in who follows a log-in link from an invite goes back to it.
+    const next = safeNextPath(new URLSearchParams(search).get("next"), HOME_PATH);
+    return isInvitePath(next) ? next : HOME_PATH;
   }
   return null;
 }
@@ -28,4 +30,43 @@ export function authRedirect(pathname: string, search: string, signedIn: boolean
 export function safeNextPath(next: string | null | undefined, fallback: string): string {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
   return next;
+}
+
+/** The path of the join page for a token. */
+export function invitePath(token: string): string {
+  return `/invite/${encodeURIComponent(token)}`;
+}
+
+/**
+ * After the confirmation email's link: to their open invite if they have one, or where the link
+ * says (setting up a building). The email's link is the same for everyone, so the invite is
+ * looked up in the database, which also works when the email is opened on another device.
+ */
+export function afterConfirmPath(next: string, openInviteToken: string | null): string {
+  return openInviteToken ? invitePath(openInviteToken) : next;
+}
+
+/** Whether a path is a join page, /invite/<token>, and nothing more. */
+export function isInvitePath(path: string): boolean {
+  return /^\/invite\/[A-Za-z0-9_%-]+$/.test(path);
+}
+
+/** After logging in: back where they were headed, like their invite, or home. */
+export function afterLoginPath(next: string | null | undefined): string {
+  return safeNextPath(next, HOME_PATH);
+}
+
+/**
+ * After creating an account: back to their invite, or setting up a building. Any other ?next=
+ * is ignored, so sign-up without an invite works exactly as before.
+ */
+export function afterSignupPath(next: string | null | undefined): string {
+  const path = safeNextPath(next, ONBOARDING_PATH);
+  return isInvitePath(path) ? path : ONBOARDING_PATH;
+}
+
+/** A link to log in or sign up that keeps ?next=, so switching between them doesn't lose an invite. */
+export function withNext(path: string, next: string | null | undefined): string {
+  const safe = safeNextPath(next, "");
+  return safe ? `${path}?next=${encodeURIComponent(safe)}` : path;
 }

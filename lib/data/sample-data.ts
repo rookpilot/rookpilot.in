@@ -131,6 +131,7 @@ export function createSampleData(today: ISODate): AppData {
     ...chores,
     userId: SAMPLE_OWNER_ID,
     emails: {},
+    invites: [],
     memberOf: [],
     currentBuildingId: house.building.id,
     today,

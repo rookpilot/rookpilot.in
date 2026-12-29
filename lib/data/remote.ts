@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { loadInvites } from "@/features/invites/api";
+import type { Invite } from "@/features/invites/invites";
 import { shiftDays } from "@/lib/dates";
 import type { ISODate } from "@/lib/domain/models";
 import type { Database, Json } from "@/lib/supabase/database.types";
@@ -79,6 +81,16 @@ async function loadEmails(supabase: Client, owned: string[]): Promise<Record<str
   }
 }
 
+/** Invites to the buildings the person owns. Like emails, a failure leaves them out (null), and the rest still loads. */
+async function loadInvitesOrNull(supabase: Client, owned: string[]): Promise<Invite[] | null> {
+  try {
+    return await loadInvites(supabase, owned);
+  } catch (error) {
+    console.error("Loading invites failed", error);
+    return null;
+  }
+}
+
 /** How far back finished chore dates are loaded. Open ones are always loaded. */
 const CHORE_HISTORY_DAYS = 90;
 
@@ -90,7 +102,7 @@ const CHORE_HISTORY_DAYS = 90;
 export async function loadAppData(supabase: Client, today: ISODate): Promise<Omit<AppData, "currentBuildingId">> {
   const { userId, owned, memberOf } = await signedInRoles(supabase);
   const since = shiftDays(today, -CHORE_HISTORY_DAYS);
-  const [buildings, spaces, items, schedules, logs, work, contacts, attachments, chores, choreTurns, members, profiles, emails] = await Promise.all([
+  const [buildings, spaces, items, schedules, logs, work, contacts, attachments, chores, choreTurns, members, profiles, emails, invites] = await Promise.all([
     readAll((from, to) => supabase.from("buildings").select("*").in("id", owned).order("created_at").order("id").range(from, to)),
     readAll((from, to) =>
       supabase.from("spaces").select("*").in("building_id", owned).order("sort_order").order("created_at").order("id").range(from, to),
@@ -118,6 +130,7 @@ export async function loadAppData(supabase: Client, today: ISODate): Promise<Omi
     // Only the profiles of people who share a building are readable; they're matched to buildings below.
     readAll((from, to) => supabase.from("profiles").select("id, full_name").order("id").range(from, to)),
     loadEmails(supabase, owned),
+    loadInvitesOrNull(supabase, owned),
   ]);
   return {
     buildings: buildings.map(buildingFromRow),
@@ -132,6 +145,7 @@ export async function loadAppData(supabase: Client, today: ISODate): Promise<Omi
     choreTurns: choreTurns.map(choreTurnFromRow),
     people: peopleFromRows(members, profiles),
     emails,
+    invites,
     userId,
     memberOf,
     today,

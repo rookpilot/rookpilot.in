@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { createClient } from "@/lib/supabase/client";
-import { HOME_PATH, ONBOARDING_PATH, safeNextPath } from "@/lib/supabase/routes";
+import { afterLoginPath, afterSignupPath } from "@/lib/supabase/routes";
 
 import { authErrorMessage } from "../messages";
 import type { AuthFormErrors, AuthFormValues, AuthMode } from "../types";
@@ -12,10 +12,13 @@ import { validateAuthForm } from "../validation";
 
 const EMPTY_VALUES: AuthFormValues = { name: "", email: "", password: "" };
 
-/** New accounts set up a building first; returning people go home, or back where they were headed. */
+/**
+ * New accounts set up a building first, unless they came from an invite; returning people go
+ * home, or back where they were headed. Read when the form is sent, so it's the current URL.
+ */
 function afterAuthPath(mode: AuthMode) {
-  if (mode === "signup") return ONBOARDING_PATH;
-  return safeNextPath(new URLSearchParams(window.location.search).get("next"), HOME_PATH);
+  const next = new URLSearchParams(window.location.search).get("next");
+  return mode === "signup" ? afterSignupPath(next) : afterLoginPath(next);
 }
 
 export function useAuthForm(mode: AuthMode) {
@@ -33,6 +36,11 @@ export function useAuthForm(mode: AuthMode) {
     setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
     setFormError(null);
   }
+
+  /** Fills in the email from an invite, unless they've already typed one. */
+  const prefillEmail = useCallback((email: string) => {
+    setValues((prev) => (prev.email ? prev : { ...prev, email }));
+  }, []);
 
   function reset() {
     // Next.js keeps visited pages mounted (Cache Components), so clear the form
@@ -99,6 +107,7 @@ export function useAuthForm(mode: AuthMode) {
     pending,
     sentTo,
     setField,
+    prefillEmail,
     handleSubmit,
     continueWithGoogle,
     /** Back to the form from the "check your email" screen. */

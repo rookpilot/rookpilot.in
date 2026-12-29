@@ -33,6 +33,7 @@ function data(): AppData {
       { buildingId: "pearl", userId: "person-ana", name: "Ana", role: "owner" },
     ],
     emails: { "person-alex": "alex@example.com", "person-maya": "maya@example.com" },
+    invites: [],
     choreTurns: [
       turn("late-2", "2026-10-08"),
       turn("late-1", "2026-10-09"),

@@ -89,7 +89,7 @@ export function useChat(buildingId: string | null, onSaved?: () => void) {
       if (turn.kind === "error") add({ id: newId(), role: "assistant", text: turn.message, error: true, ...withSteps });
       // The agent saves on the server, so show its changes on the other tabs too.
       if (turn.kind !== "error") {
-        reloadAppData();
+        void reloadAppData();
         onSaved?.();
       }
       return turn.kind !== "error";

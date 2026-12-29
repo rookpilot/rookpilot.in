@@ -8,6 +8,8 @@ import type { Database, Json } from "@/lib/supabase/database.types";
 import { getItemTemplate } from "@/lib/templates/items";
 
 import { loadMyChores } from "@/features/chores/my-chores-load";
+import { acceptInvite, createInvite } from "@/features/invites/api";
+import { inviteErrorKey } from "@/features/invites/invites";
 
 import { buildItems } from "./builders";
 import { attachmentPath, contactPhotoPath, uploadFile, type Bucket } from "./files";
@@ -489,5 +491,52 @@ describe.skipIf(!enabled)("my chores in Supabase", () => {
     expect(giver.turns.some((t) => t.id === date.id)).toBe(false);
     expect(receiver.turns.find((t) => t.id === date.id)).toMatchObject({ assigneeId: memberId, handedFrom: partnerId, reassigned: true });
     expect(receiver.chores.some((c) => c.id === elmChore)).toBe(true);
+  });
+});
+
+describe.skipIf(!enabled)("invites in Supabase", () => {
+  const buildingId = id(); // a building of the owner's, made for this test
+  const memberId = "33333333-3333-3333-3333-333333333333";
+  const browserToday = toISODate(new Date());
+
+  let owner: SupabaseClient<Database>;
+  let member: SupabaseClient<Database>;
+
+  async function signIn(email: string) {
+    const { url, key } = localEnv();
+    const client = createClient<Database>(url, key, { auth: { persistSession: false } });
+    const { error } = await client.auth.signInWithPassword({ email, password: "password123" });
+    if (error) throw new Error(`Sign in as ${email} failed (run npm run db:reset?): ${error.message}`);
+    return client;
+  }
+
+  beforeAll(async () => {
+    owner = await signIn("test@rookpilot.dev");
+    member = await signIn("member@rookpilot.dev");
+    const { error } = await owner.from("buildings").insert({ id: buildingId, name: "Invite test", type: "house" });
+    if (error) throw error;
+  });
+
+  afterAll(async () => {
+    await owner.from("buildings").delete().eq("id", buildingId);
+  });
+
+  it("loads the owner's invites with their data, and joining twice at once adds one row", async () => {
+    const invite = await createInvite(owner, buildingId, " Member@RookPilot.dev ", "member");
+    expect(invite.email).toBe("member@rookpilot.dev");
+
+    const loaded = await loadAppData(owner, browserToday);
+    expect(loaded.invites?.filter((i) => i.buildingId === buildingId).map((i) => i.email)).toEqual(["member@rookpilot.dev"]);
+    // The invited person can't read invites, even their own.
+    expect((await member.from("building_invites").select("id").eq("building_id", buildingId)).data).toEqual([]);
+
+    const results = await Promise.allSettled([acceptInvite(member, invite.token), acceptInvite(member, invite.token)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((r) => r.status === "rejected");
+    expect(refused && inviteErrorKey(refused.reason)).toBe("invite_not_found");
+
+    const { data: rows } = await owner.from("building_members").select("user_id, role").eq("building_id", buildingId).eq("user_id", memberId);
+    expect(rows).toEqual([{ user_id: memberId, role: "member" }]);
+    expect((await loadAppData(owner, browserToday)).invites?.filter((i) => i.buildingId === buildingId)).toEqual([]);
   });
 });

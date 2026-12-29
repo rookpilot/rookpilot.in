@@ -43,6 +43,26 @@ isOneToOne: false
       referencedColumns: ["id","building_id"]
     }
                   ]
+                },"building_invites": {
+                  Row: {
+                    "building_id": string,"created_at": string,"email": string,"expires_at": string,"id": string,"invited_by": string,"role": Database["public"]['Enums']["member_role"],"token": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "building_id": string,"created_at"?: string,"email": string,"expires_at"?: string,"id"?: string,"invited_by": string,"role"?: Database["public"]['Enums']["member_role"],"token": string
+                  }
+                  Update: {
+                    "building_id"?: string,"created_at"?: string,"email"?: string,"expires_at"?: string,"id"?: string,"invited_by"?: string,"role"?: Database["public"]['Enums']["member_role"],"token"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "building_invites_building_id_fkey"
+      columns: ["building_id"]
+isOneToOne: false
+      referencedRelation: "buildings"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"building_members": {
                   Row: {
                     "building_id": string,"created_at": string,"role": Database["public"]['Enums']["member_role"],"user_id": string
@@ -437,13 +457,21 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "add_items":
+            "accept_invite":
+{ Args: { "p_token": string }; Returns: {
+              "building_id": string,"role": Database["public"]['Enums']["member_role"]
+            }[]
+                           },
+"add_items":
 { Args: { "items": Json,"schedules": Json }; Returns: undefined
                            },
 "building_people_emails":
 { Args: { "p_building_id": string }; Returns: {
               "email": string,"user_id": string
             }[]
+                           },
+"cancel_invite":
+{ Args: { "p_invite_id": string }; Returns: undefined
                            },
 "complete_chore":
 { Args: { "turn_id": string }; Returns: undefined
@@ -454,15 +482,33 @@ isOneToOne: false
 "create_building":
 { Args: { "building": Json,"items": Json,"schedules": Json,"spaces": Json }; Returns: undefined
                            },
+"create_invite":
+{ Args: { "p_building_id": string,"p_email": string,"p_role"?: Database["public"]['Enums']["member_role"] }; Returns: {
+              "email": string,"expires_at": string,"id": string,"role": Database["public"]['Enums']["member_role"],"token": string
+            }[]
+                           },
 "fill_chore_turns":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "hand_off_chore":
 { Args: { "to_user": string,"turn_id": string }; Returns: undefined
                            },
+"invite_details":
+{ Args: { "p_token": string }; Returns: {
+              "building_name": string,"email": string,"expired": boolean,"inviter_name": string,"joined_as": Database["public"]['Enums']["member_role"],"role": Database["public"]['Enums']["member_role"]
+            }[]
+                           },
+"open_invite_for_me":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "reminders_due":
 { Args: { "p_milestone": string }; Returns: {
               "building": string,"channels": (string)[],"days_until": number,"due_on": string,"email": string,"item": string,"kind": string,"room": string,"schedule_id": string,"task": string,"user_id": string,"work_id": string
+            }[]
+                           },
+"renew_invite":
+{ Args: { "p_invite_id": string }; Returns: {
+              "email": string,"expires_at": string,"id": string,"role": Database["public"]['Enums']["member_role"],"token": string
             }[]
                            },
 "reopen_chore":

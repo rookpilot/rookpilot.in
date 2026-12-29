@@ -252,6 +252,26 @@ describe("people", () => {
     expect(elsewhere.people.find((p) => p.userId === "person-maya")?.role).toBe("member");
   });
 
+  it("drops the invites of an owner made a member or removed there, as the database does", () => {
+    const invite = (id: string, buildingId: string, invitedBy: string) => ({
+      id,
+      buildingId,
+      invitedBy,
+      email: `${id}@example.com`,
+      role: "member" as const,
+      token: id,
+      createdAt: TODAY,
+      expiresAt: "2026-10-17T00:00:00Z",
+    });
+    const state = { ...data(), invites: [invite("a", "elm", "person-alex"), invite("b", "elm", "person-maya"), invite("c", "pearl", "person-maya")] };
+    const demoted = dataReducer(state, { type: "setPersonRole", buildingId: "elm", userId: "person-maya", role: "member" });
+    expect(demoted.invites?.map((i) => i.id)).toEqual(["a", "c"]);
+    const promoted = dataReducer(state, { type: "setPersonRole", buildingId: "elm", userId: "person-maya", role: "owner" });
+    expect(promoted.invites?.map((i) => i.id)).toEqual(["a", "b", "c"]);
+    expect(remove(state, "person-maya").invites?.map((i) => i.id)).toEqual(["a", "c"]);
+    expect(remove({ ...state, invites: null }, "person-maya").invites).toBeNull();
+  });
+
   it("removes someone and unassigns their chore and every date they had, finished ones too", () => {
     const next = remove(data(), "person-maya");
     expect(next.people.map((p) => p.userId)).toEqual(["person-alex"]);
