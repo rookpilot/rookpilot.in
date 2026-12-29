@@ -98,7 +98,7 @@ describe("the chore email", () => {
   });
 
   it("has no notes box without notes", () => {
-    expect(emailTemplate("today", chore, APP).html).not.toContain("#f5f5f5");
+    expect(emailTemplate("today", chore, APP).html).not.toContain('class="note"');
   });
 });
 

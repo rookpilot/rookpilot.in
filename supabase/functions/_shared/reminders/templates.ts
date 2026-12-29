@@ -5,6 +5,7 @@
 // (features/chores/chore-email.test.ts).
 
 import type { EmailMessage } from "../email/message.ts";
+import { emailDocument } from "../email/shell.ts";
 import type { DueReminder, Milestone } from "./types.ts";
 
 const escape = (text: string) =>
@@ -51,6 +52,9 @@ export function headline(milestone: Milestone, r: DueReminder): string {
   return `${what} is planned in ${plural(r.days_until)}`;
 }
 
+/** The button, as in the invite email. The shell's dark styles swap its colors. */
+const BUTTON_STYLE = "display:inline-block;background:#171717;color:#ffffff;padding:10px 16px;border-radius:8px;text-decoration:none";
+
 /** Where the email's button goes, and what it says. */
 const PAGES = {
   schedule: { path: "/app/schedule", label: "Open your schedule" },
@@ -80,17 +84,14 @@ export function emailTemplate(milestone: Milestone, r: DueReminder, appUrl: stri
   return {
     subject,
     text: `${subject}\n${where}\n${due}\n\n${page.label}: ${pageUrl}\nChange reminder settings: ${settingsUrl}`,
-    html: `
-      <div style="font-family:system-ui,sans-serif;max-width:480px;margin:auto;padding:24px;color:#171717">
-        <p style="font-size:18px;font-weight:600;margin:0 0 4px">${escape(subject)}</p>
-        <p style="margin:0;color:#6b6b6b">${escape(where)} · ${escape(due)}</p>
-        <p style="margin:24px 0">
-          <a href="${pageUrl}" style="background:#171717;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">${page.label}</a>
-        </p>
-        <p style="font-size:13px;color:#6b6b6b">
-          You get this because reminders are on. <a href="${settingsUrl}" style="color:#6b6b6b">Change reminder settings</a>.
-        </p>
-      </div>`,
+    html: emailDocument(`      <p style="font-size:18px;font-weight:600;margin:0 0 4px">${escape(subject)}</p>
+      <p class="muted" style="margin:0;color:#6b6b6b">${escape(where)} · ${escape(due)}</p>
+      <p style="margin:24px 0">
+        <a class="button" href="${pageUrl}" style="${BUTTON_STYLE}">${page.label}</a>
+      </p>
+      <p class="muted" style="font-size:13px;color:#6b6b6b">
+        You get this because reminders are on. <a class="muted-link" href="${settingsUrl}" style="color:#6b6b6b">Change reminder settings</a>.
+      </p>`),
   };
 }
 
@@ -119,22 +120,18 @@ function choreEmail(milestone: Milestone, r: DueReminder, appUrl: string): Email
   ].join("\n");
 
   const notesHtml = notes
-    ? `<p style="margin:16px 0 0;padding:12px;border-radius:8px;background:#f5f5f5">${escape(notes).replace(/\n/g, "<br>")}</p>`
+    ? `\n      <p class="note" style="margin:16px 0 0;padding:12px;border-radius:8px;background:#f5f5f5;color:#171717">${escape(notes).replace(/\n/g, "<br>")}</p>`
     : "";
   return {
     subject,
     text,
-    html: `
-      <div style="font-family:system-ui,sans-serif;max-width:480px;margin:auto;padding:24px;color:#171717">
-        <p style="font-size:18px;font-weight:600;margin:0 0 4px">${escape(subject)}</p>
-        <p style="margin:0;color:#6b6b6b">${escape(where)} · ${escape(due)}</p>
-        ${notesHtml}
-        <p style="margin:24px 0">
-          <a href="${escape(openUrl)}" style="background:#171717;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">${label}</a>
-        </p>
-        <p style="font-size:13px;color:#6b6b6b">
-          ${why} <a href="${escape(settingsUrl)}" style="color:#6b6b6b">Turn off chore emails</a>.
-        </p>
-      </div>`,
+    html: emailDocument(`      <p style="font-size:18px;font-weight:600;margin:0 0 4px">${escape(subject)}</p>
+      <p class="muted" style="margin:0;color:#6b6b6b">${escape(where)} · ${escape(due)}</p>${notesHtml}
+      <p style="margin:24px 0">
+        <a class="button" href="${escape(openUrl)}" style="${BUTTON_STYLE}">${label}</a>
+      </p>
+      <p class="muted" style="font-size:13px;color:#6b6b6b">
+        ${why} <a class="muted-link" href="${escape(settingsUrl)}" style="color:#6b6b6b">Turn off chore emails</a>.
+      </p>`),
   };
 }

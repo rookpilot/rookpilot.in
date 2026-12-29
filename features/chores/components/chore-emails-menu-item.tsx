@@ -30,12 +30,16 @@ export function ChoreEmailsMenuItem({ on, save }: { on: boolean | null; save: (o
           {CHORE_EMAILS_DESCRIPTION}
         </span>
       </span>
-      {/* Looks like the app's switch; the menu item itself is what's announced and pressed. */}
+      {/*
+        Drawn like the app's Switch (components/ui/switch.tsx), with the same sizes and colors. The
+        item's own data-state picks them, and each color is set for one state only, so a dark: color
+        can't override the checked one. The menu item itself is what's announced and pressed.
+      */}
       <span
         aria-hidden="true"
-        className="relative inline-flex h-[18.4px] w-[32px] shrink-0 items-center rounded-full bg-input transition-colors group-data-[state=checked]/chore-emails:bg-primary motion-reduce:transition-none dark:bg-input/80"
+        className="relative inline-flex h-[18.4px] w-[32px] shrink-0 items-center rounded-full border border-transparent transition-colors motion-reduce:transition-none group-data-[state=checked]/chore-emails:bg-primary group-data-[state=unchecked]/chore-emails:bg-input dark:group-data-[state=unchecked]/chore-emails:bg-input/80"
       >
-        <span className="block size-4 translate-x-px rounded-full bg-background transition-transform group-data-[state=checked]/chore-emails:translate-x-[calc(100%-1px)] motion-reduce:transition-none dark:bg-foreground dark:group-data-[state=checked]/chore-emails:bg-primary-foreground" />
+        <span className="block size-4 rounded-full transition-transform motion-reduce:transition-none group-data-[state=checked]/chore-emails:translate-x-[calc(100%-2px)] group-data-[state=checked]/chore-emails:bg-background group-data-[state=unchecked]/chore-emails:translate-x-0 group-data-[state=unchecked]/chore-emails:bg-background dark:group-data-[state=checked]/chore-emails:bg-primary-foreground dark:group-data-[state=unchecked]/chore-emails:bg-foreground" />
       </span>
     </DropdownMenuPrimitive.CheckboxItem>
   );
