@@ -101,6 +101,8 @@ const INVITE_ERRORS: Record<string, string> = {
   email_limit_reached: "You've sent 50 invite emails in the last 24 hours. Copy the link and send it yourself, or try again tomorrow.",
   email_link_expired: "That invite's link has expired. Make a new link.",
   email_not_set_up: "Email isn't set up yet. Copy the link and send it yourself.",
+  // Resend's testing mode: until a domain is verified it only delivers to the account owner.
+  email_domain_not_verified: "Email isn't fully set up yet, so it can't reach other people. Copy the link and send it yourself.",
   email_failed: "The email didn't go out. Try again, or copy the link and send it yourself.",
 };
 

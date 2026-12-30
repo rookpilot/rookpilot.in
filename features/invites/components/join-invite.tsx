@@ -9,9 +9,8 @@ import { ONBOARDING_PATH } from "@/lib/supabase/routes";
 import type { InviteDetails } from "../api";
 import { useJoinInvite, type JoinState } from "../hooks/use-join-invite";
 import { ROLE_DESCRIPTIONS_FOR_INVITEE } from "../invites";
-import { afterJoinPath, inviteHeadline, type JoinView } from "../join";
-import { houseFor } from "../scene";
-import { InviteActions, InviteFrame, InviteText, Line, LoadingContent, Strong } from "./invite-frame";
+import { afterJoinPath, inviteHeadline, invitePanelFor, type JoinView } from "../join";
+import { InviteActions, InviteeRow, InviteFrame, InviteText, Line, LoadingContent, Strong } from "./invite-frame";
 import { BIG_BUTTON, InviteSignIn } from "./invite-sign-in";
 import { TextLink } from "./text-link";
 
@@ -19,9 +18,9 @@ import { TextLink } from "./text-link";
 export function JoinInvite() {
   const { token } = useParams<{ token: string }>();
   const { view, join, accept, retry, signOut } = useJoinInvite(token);
-  // One frame for every state, so the house's lights fade instead of the scene being redrawn.
+  // One frame for every state, so only the column's content changes between them.
   return (
-    <InviteFrame house={houseFor(view)}>
+    <InviteFrame panel={invitePanelFor(view)}>
       <ViewContent view={view} token={token} join={join} accept={accept} retry={retry} signOut={signOut} />
     </InviteFrame>
   );
@@ -36,8 +35,8 @@ interface ViewContentProps {
   signOut: () => void;
 }
 
-/** The text and actions for each state, under the scene. */
-function ViewContent({ view, token, join, accept, retry, signOut }: ViewContentProps) {
+/** The text and actions for each state, in the left column. */
+export function ViewContent({ view, token, join, accept, retry, signOut }: ViewContentProps) {
   switch (view.kind) {
     case "loading":
       return <LoadingContent />;
@@ -91,11 +90,8 @@ function ViewContent({ view, token, join, accept, retry, signOut }: ViewContentP
     case "signed-out":
       return (
         <>
-          <Invited details={view.details}>
-            <Line small>
-              For <Strong>{view.details.email}</Strong>, joining as {view.details.role === "owner" ? "an owner" : "a member"}
-            </Line>
-          </Invited>
+          <Invited details={view.details} />
+          <InviteeRow email={view.details.email}>Joining as {view.details.role === "owner" ? "an owner" : "a member"}</InviteeRow>
           <InviteSignIn token={token} />
         </>
       );
@@ -122,7 +118,7 @@ function ViewContent({ view, token, join, accept, retry, signOut }: ViewContentP
       return (
         <>
           <Invited details={view.details}>
-            <Line small>
+            <Line>
               You&apos;re logged in as <Strong>{view.signedInAs}</Strong>
             </Line>
           </Invited>
@@ -138,7 +134,7 @@ function ViewContent({ view, token, join, accept, retry, signOut }: ViewContentP
                 {join.status === "pending" ? "Joining…" : join.status === "joined" ? "Joined" : `Join ${view.details.buildingName}`}
               </span>
             </Button>
-            <p className="text-[15px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               <TextLink href={ONBOARDING_PATH}>Set up your own building instead</TextLink>
             </p>
           </InviteActions>
@@ -148,7 +144,7 @@ function ViewContent({ view, token, join, accept, retry, signOut }: ViewContentP
 }
 
 /** The invite itself: who invited them where, and what the role can do. */
-function Invited({ details, children }: { details: InviteDetails; children: React.ReactNode }) {
+function Invited({ details, children }: { details: InviteDetails; children?: React.ReactNode }) {
   return (
     <InviteText title={inviteHeadline(details)}>
       <Line>{ROLE_DESCRIPTIONS_FOR_INVITEE[details.role]}</Line>

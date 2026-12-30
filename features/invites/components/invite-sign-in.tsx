@@ -13,7 +13,8 @@ import { LOGIN_PATH, SIGNUP_PATH, invitePath, withNext } from "@/lib/supabase/ro
 import { InviteActions } from "./invite-frame";
 import { TextLink } from "./text-link";
 
-export const BIG_BUTTON = "h-12 w-full rounded-xl text-base font-semibold";
+/** The page's buttons: full width and 44px tall, so they're easy to tap. */
+export const BIG_BUTTON = "h-11 w-full";
 
 /**
  * The ways in for someone signed out: Google, which comes straight back to this invite, or
@@ -47,13 +48,13 @@ export function InviteSignIn({ token }: { token: string }) {
         </p>
       )}
       <Button type="button" variant="outline" size="lg" className={BIG_BUTTON} disabled={pending} onClick={() => void google()}>
-        <GoogleIcon className="size-[18px]" />
+        <GoogleIcon className="size-4" />
         Continue with Google
       </Button>
       <Button asChild size="lg" className={BIG_BUTTON}>
         <Link href={withNext(SIGNUP_PATH, next)}>Create account with email</Link>
       </Button>
-      <p className="text-[15px] text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Already have an account? <TextLink href={withNext(LOGIN_PATH, next)}>Log in</TextLink>
       </p>
     </InviteActions>

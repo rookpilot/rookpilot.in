@@ -2,6 +2,7 @@ import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
 import { InviteEmailError, sendInviteEmail } from "./api";
+import { inviteErrorMessage } from "./invites";
 
 /** A client whose send-invite function answers with `result`. */
 function clientAnswering(result: { data: unknown; error: unknown }) {
@@ -37,6 +38,10 @@ describe("sendInviteEmail", () => {
     expect((await failure(sendInviteEmail(limit.client, "i"))).hint).toBe("email_limit_reached");
     const expired = clientAnswering({ data: null, error: httpError(410, { code: "invite_expired", error: "Expired." }) });
     expect((await failure(sendInviteEmail(expired.client, "i"))).hint).toBe("email_link_expired");
+    const unverified = clientAnswering({ data: null, error: httpError(503, { code: "email_domain_not_verified", error: "Not set up." }) });
+    const error = await failure(sendInviteEmail(unverified.client, "i"));
+    expect(error.hint).toBe("email_domain_not_verified");
+    expect(inviteErrorMessage(error)).toBe("Email isn't fully set up yet, so it can't reach other people. Copy the link and send it yourself.");
   });
 
   it("fails plainly when the function is missing, down or answers oddly", async () => {

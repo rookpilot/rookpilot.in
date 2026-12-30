@@ -88,8 +88,10 @@ function InviteLink({ invite, copyFailed, emailFailed }: InviteLinkProps) {
           {emailFailed === undefined ? `Invite link for ${invite.email}` : `New link for ${invite.email}`}
         </DialogTitle>
         <DialogDescription>
-          {emailFailed !== undefined && `The email didn't go out. ${emailFailed ? `${emailFailed} ` : ""}`}
-          Send them this link. It works for {days} more {days === 1 ? "day" : "days"}, and only for that email address.
+          {emailFailed === undefined
+            ? "Send them this link. "
+            : `The email didn't go out. ${emailFailed ? `${emailFailed} ` : ""}Copy the link and send it yourself. `}
+          It works for {days} more {days === 1 ? "day" : "days"}, and only for that email address.
         </DialogDescription>
       </DialogHeader>
 
