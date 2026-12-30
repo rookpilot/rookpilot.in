@@ -6,6 +6,8 @@ select plan(21);
 
 -- Keep real local data out of the results: only this test's people get reminders.
 update public.notification_settings set email_enabled = false;
+-- Chore emails need no settings, so local chore dates are cleared too (chore_emails.test.sql covers them).
+delete from public.chore_turns;
 
 -- Alex owns a house with Sam as a second owner and Jo as a member. Kim is a stranger.
 insert into auth.users (id, email, raw_user_meta_data) values

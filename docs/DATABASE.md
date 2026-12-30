@@ -60,8 +60,18 @@ Code connects through `lib/supabase/`: `client.ts` in Client Components, `server
 Each person turns reminders on in Settings → Reminders; they're off until then. They pick any of three: due within a week, due today, and overdue. Reminders cover active timers, plus projects in progress and unfinished repairs that have a planned date, in buildings the person owns.
 
 1. A scheduled job calls the `send-reminders` edge function (`supabase/functions/send-reminders/`) once for each kind of reminder: `7_days`, `today` or `overdue`. The schedule itself isn't in this repo.
-2. `reminders_due()` in the database works out who should hear about what, using each person's own time zone.
-3. The function records each email in `notification_log` before sending it through Resend, so running a job twice doesn't send it twice. If sending fails, the record is removed and the next run tries again.
+2. Each run first calls `fill_chore_turns()`, which keeps every repeating chore's dates 8 weeks ahead. If that fails, it's logged and the reminders still go out.
+3. `reminders_due()` in the database works out who should hear about what, using each person's own time zone.
+4. The function records each email in `notification_log` before sending it through Resend, so running a job twice doesn't send it twice. If sending fails, the record is removed and the next run tries again.
+
+## Chore emails
+
+Whoever a chore date is assigned to, member or owner, gets one email on the day it's due and one if it goes overdue (within 7 days). No week-ahead email, and no grouping: each date is its own email. They come from the same `send-reminders` jobs (`today` and `overdue`) and `reminders_due()`, as kind `chore`, logged in `notification_log` by `chore_turn_id`.
+
+- On by default, even with no `notification_settings` row. The switch is `chore_emails`, shown as "Email me about my chores" in the My chores menu and in Settings → Reminders. It's separate from building reminders (`email_enabled`, off by default): neither changes the other.
+- Nothing for done dates, unassigned dates, paused chores, people without a confirmed email, or people no longer in the building. A date handed over after that day's `today` run gets no `today` email; the overdue one goes to whoever has it then.
+- "Today" is the person's own. Without a saved time zone, it's the building's earliest owner's who has saved one, else UTC. Opening My chores or the owner app saves the browser's time zone for someone with no settings row yet (that row has building reminders off and chore emails on). It never changes a saved row.
+- The button opens `/my-chores` for members and the Chores tab filtered to themselves (`/app/chores?person=<id>`) for owners. The footer links to where they turn it off: My chores, or Settings for owners.
 
 ## Invite emails
 
@@ -90,4 +100,11 @@ APP_URL=http://localhost:3000
 LOCAL_MAIL_CATCHER_URL=http://inbucket:8025
 ```
 
-then run `npx supabase functions serve` (it reads that file) and keep it running next to `npm run dev`. The emails land in the local inbox at http://127.0.0.1:54324. To test the functions themselves: `SUPABASE_FUNCTION_TESTS=1 npx vitest run supabase/tests/live/send-invite.fn.test.ts`.
+then run `npx supabase functions serve` (it reads that file) and keep it running next to `npm run dev`. The emails land in the local inbox at http://127.0.0.1:54324. To trigger a reminder job by hand, call it with the secret key from `npx supabase status`:
+
+```bash
+curl -X POST http://127.0.0.1:54321/functions/v1/send-reminders \
+  -H "apikey: <SECRET_KEY>" -H "Content-Type: application/json" -d '{"milestone": "today"}'
+```
+
+To test the functions themselves: `SUPABASE_FUNCTION_TESTS=1 npx vitest run supabase/tests/live/send-invite.fn.test.ts supabase/tests/live/send-reminders.fn.test.ts`. They send whatever is due in the whole local database (to the local inbox only).

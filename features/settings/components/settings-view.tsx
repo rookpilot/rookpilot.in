@@ -18,6 +18,7 @@ import { BUILDING_TYPE_INFO, formatAddressLine } from "@/lib/domain/building";
 import { createSettingsActions } from "../actions";
 import { BuildingForm } from "./building-form";
 import { ChatSettings } from "./chat-settings";
+import { ChoreEmails } from "./chore-emails";
 import { Connections } from "./connections";
 import { Reminders } from "./reminders";
 import { ThemePicker } from "./theme-picker";
@@ -87,6 +88,7 @@ export function SettingsView() {
 
       <Section title="Reminders" description="Get an email when a task is coming up, due, or overdue. One email per task each time.">
         <Reminders />
+        <ChoreEmails />
       </Section>
 
       <Section title="Appearance">

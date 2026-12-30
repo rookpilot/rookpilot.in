@@ -5,11 +5,14 @@ import { toast } from "sonner";
 
 import { createClient } from "@/lib/supabase/client";
 
+import { saveOptimistically, writeNotificationSettings } from "../notification-settings";
 import { browserTimeZone, fromRow, type ReminderSettings } from "../reminders";
 
 /**
  * The person's reminder settings, from public.notification_settings. Null while loading.
  * Every save also stores the browser's time zone, so reminders follow the person's own day.
+ * The row may already exist before Settings is first opened (the app saves the time zone, and
+ * My chores saves chore emails); it's read like any other, with building reminders still off.
  */
 export function useReminderSettings() {
   const [settings, setSettings] = useState<ReminderSettings | null>(null);
@@ -32,31 +35,17 @@ export function useReminderSettings() {
 
   /** Shows the change right away, and goes back if saving fails. */
   async function save(next: ReminderSettings) {
-    const previous = settings;
-    setSettings(next);
-    const error = await write(next);
-    if (error) {
+    await saveOptimistically(settings, next, setSettings, () => write(next), (error) => {
       console.error("Saving reminder settings failed", error);
       toast.error("Couldn't save that. Try again.");
-      setSettings(previous);
-    }
+    });
   }
 
+  /** Writes only these two values (and the time zone), so chore emails stay as they are. */
   async function write(next: ReminderSettings) {
-    const supabase = createClient();
     const values = { email_enabled: next.emailEnabled, milestones: next.milestones };
-    const timeZone = browserTimeZone();
-    const send = (withZone: boolean) => {
-      const row = withZone && timeZone ? { ...values, time_zone: timeZone } : values;
-      return saved.current
-        ? // Row-level security limits this to the person's own row; the filter is only there because updates need one.
-          supabase.from("notification_settings").update({ ...row, updated_at: new Date().toISOString() }).not("user_id", "is", null)
-        : supabase.from("notification_settings").insert(row);
-    };
-    let { error } = await send(true);
-    // A time zone the database doesn't know is refused: keep the old one and save the rest.
-    if (error?.code === "23514" && timeZone) ({ error } = await send(false));
-    if (!error) saved.current = true;
+    const { error, exists } = await writeNotificationSettings(createClient(), values, saved.current, browserTimeZone());
+    saved.current = exists;
     return error;
   }
 

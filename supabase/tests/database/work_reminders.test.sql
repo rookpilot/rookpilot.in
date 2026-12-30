@@ -6,6 +6,8 @@ select plan(11);
 
 -- Keep real local data out of the results: only this test's people get reminders.
 update public.notification_settings set email_enabled = false;
+-- Chore emails need no settings, so local chore dates are cleared too (chore_emails.test.sql covers them).
+delete from public.chore_turns;
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('aaaaaaaa-0000-0000-0000-000000000041', 'robin@test.dev', '{"full_name": "Robin"}'),

@@ -1,6 +1,8 @@
 // supabase/functions/_shared/invites/template.ts
 // The invite email: who invited them and where, what their role can do, and the link.
-// No imports and no Deno, so the app's tests can check it too (features/invites/invite-email.test.ts).
+// No Deno, so the app's tests can check it too (features/invites/invite-email.test.ts).
+
+import { emailDocument } from "../email/shell.ts";
 
 export type InviteRole = "member" | "owner";
 
@@ -63,27 +65,8 @@ export function inviteEmail(input: InviteEmailInput): { subject: string; html: s
   return {
     subject,
     text: `${intro}\n\n${roleLine}\n\nView invite: ${input.link}\n\n${until}\n${ignore}`,
-    // The same simple look as the reminder emails. Light by default; email apps in dark mode
-    // that read the media query get light text on dark instead.
-    html: `<!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light dark">
-    <meta name="supported-color-schemes" content="light dark">
-    <style>
-      @media (prefers-color-scheme: dark) {
-        .page { background: #171717 !important; color: #f5f5f5 !important; }
-        .muted { color: #a3a3a3 !important; }
-        .button { background: #f5f5f5 !important; color: #171717 !important; }
-        .plain-link { color: #f5f5f5 !important; }
-      }
-    </style>
-  </head>
-  <body style="margin:0;padding:0">
-    <div class="page" style="font-family:system-ui,sans-serif;max-width:480px;margin:auto;padding:24px;background:#ffffff;color:#171717">
-      <p style="font-size:18px;font-weight:600;margin:0 0 8px">${escape(intro)}</p>
+    // The same simple look and document as the reminder emails (_shared/email/shell.ts).
+    html: emailDocument(`      <p style="font-size:18px;font-weight:600;margin:0 0 8px">${escape(intro)}</p>
       <p style="margin:0">${escape(roleLine)}</p>
       <p style="margin:24px 0 12px">
         <a class="button" href="${link}" style="display:inline-block;background:#171717;color:#ffffff;padding:10px 16px;border-radius:8px;text-decoration:none">View invite</a>
@@ -92,9 +75,6 @@ export function inviteEmail(input: InviteEmailInput): { subject: string; html: s
         Or open this link: <a class="plain-link" href="${link}" style="color:#171717">${link}</a>
       </p>
       <p class="muted" style="margin:0 0 4px;font-size:13px;color:#6b6b6b">${escape(until)}</p>
-      <p class="muted" style="margin:0;font-size:13px;color:#6b6b6b">${escape(ignore)}</p>
-    </div>
-  </body>
-</html>`,
+      <p class="muted" style="margin:0;font-size:13px;color:#6b6b6b">${escape(ignore)}</p>`),
   };
 }
