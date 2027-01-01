@@ -1,7 +1,7 @@
 /** The Google services Rookpilot can connect, and the one scope each needs. */
 export const SERVICE_SCOPES = {
   calendar: "https://www.googleapis.com/auth/calendar.events",
-  gmail: "https://www.googleapis.com/auth/gmail.compose",
+  gmail: "https://www.googleapis.com/auth/gmail.send",
 } as const;
 
 export type GoogleService = keyof typeof SERVICE_SCOPES;

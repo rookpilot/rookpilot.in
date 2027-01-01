@@ -74,7 +74,7 @@ Chores live in two tables: `chores` (what, how often, who by default) and `chore
 ## Integrations
 
 - **Google Calendar:** the assistant can read, add, change, and delete events.
-- **Gmail:** you can connect it, but the assistant can't use it yet. Saving email drafts is planned.
+- **Gmail:** you can connect it so Rookpilot can send email from your address, but nothing uses it yet. Invites and messages to pros are planned.
 - **Google sign-in:** log in with Google or with an email and password.
 
 ## Technology Stack

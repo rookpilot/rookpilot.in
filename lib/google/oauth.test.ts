@@ -25,9 +25,9 @@ describe("buildAuthUrl", () => {
     });
   });
 
-  it("uses the Gmail compose scope for gmail", () => {
+  it("asks Gmail only for permission to send", () => {
     const url = new URL(buildAuthUrl({ service: "gmail", state: "s", redirectUri: "http://x/cb" }));
-    expect(url.searchParams.get("scope")).toBe("openid email https://www.googleapis.com/auth/gmail.compose");
+    expect(url.searchParams.get("scope")).toBe("openid email https://www.googleapis.com/auth/gmail.send");
   });
 
   it("explains missing settings", () => {
