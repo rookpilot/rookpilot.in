@@ -92,6 +92,9 @@ Both functions send through `supabase/functions/_shared/email/send.ts`. Its sett
 | `REMINDERS_FROM` | The sender for every function email, like `Rookpilot <hello@rookpilot.in>`. Without it, emails come from Resend's test address, which only reaches the Resend account owner's own inbox. |
 | `APP_URL` | The address the emails' links open (`http://localhost:3000` if not set). |
 | `LOCAL_MAIL_CATCHER_URL` | Local only, off unless set. Sends every function email to the local inbox instead of Resend. Set it to `http://inbucket:8025`. It refuses to send at all against the hosted project. |
+| `RESEND_API_URL` | Local only, for tests. Sends Resend's calls to a stub instead. Ignored against the hosted project. |
+
+Until a domain is verified in Resend, it only delivers to the Resend account owner's own address. Inviting anyone else then says email isn't fully set up, and the owner copies the link instead.
 
 To read the emails locally without a Resend domain, put this in `supabase/functions/.env`:
 
@@ -107,4 +110,4 @@ curl -X POST http://127.0.0.1:54321/functions/v1/send-reminders \
   -H "apikey: <SECRET_KEY>" -H "Content-Type: application/json" -d '{"milestone": "today"}'
 ```
 
-To test the functions themselves: `SUPABASE_FUNCTION_TESTS=1 npx vitest run supabase/tests/live/send-invite.fn.test.ts supabase/tests/live/send-reminders.fn.test.ts`. They send whatever is due in the whole local database (to the local inbox only).
+To test the functions themselves: `SUPABASE_FUNCTION_TESTS=1 npx vitest run supabase/tests/live/send-invite.fn.test.ts supabase/tests/live/send-reminders.fn.test.ts`. They send whatever is due in the whole local database (to the local inbox only). Resend's refusals are tested against a stub the test runs itself: see the top of `supabase/tests/live/send-invite-resend.fn.test.ts`.

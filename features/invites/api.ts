@@ -57,7 +57,15 @@ export class InviteEmailError extends Error {
 }
 
 /** The send-invite function's refusals the app tells apart. Anything else: it didn't go out. */
-const EMAIL_REFUSALS = ["email_too_soon", "email_limit_reached", "email_not_set_up", "invite_expired", "invite_not_found", "not_owner"];
+const EMAIL_REFUSALS = [
+  "email_too_soon",
+  "email_limit_reached",
+  "email_not_set_up",
+  "email_domain_not_verified",
+  "invite_expired",
+  "invite_not_found",
+  "not_owner",
+];
 
 /**
  * Emails an invite its link, through the send-invite edge function. Resolves only once the email

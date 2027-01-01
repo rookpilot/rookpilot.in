@@ -23,8 +23,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Home", href: "/app", icon: House },
       { label: "Schedule", href: "/app/schedule", icon: CalendarDays, overdue: "schedule" },
       { label: "Chores", href: "/app/chores", icon: ListChecks, overdue: "chores" },
-      // Not Users: that's Pros, the people you hire.
-      { label: "People", href: PEOPLE_PATH, icon: IdCard },
       { label: "Building", href: "/app/building", icon: DoorOpen },
       { label: "History", href: "/app/history", icon: History },
     ],
@@ -39,6 +37,8 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Account",
     items: [
+      // Who's in the building. Not Users: that's Pros, the people you hire.
+      { label: "People", href: PEOPLE_PATH, icon: IdCard },
       { label: "Pros", href: "/app/contacts", icon: Users },
       { label: "Settings", href: "/app/settings", icon: Settings },
     ],

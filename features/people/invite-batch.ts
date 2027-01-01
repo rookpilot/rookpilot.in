@@ -52,8 +52,11 @@ export type InviteOutcome =
   | { email: string; status: "sent" }
   | { email: string; status: "already_member" }
   | { email: string; status: "already_invited" }
-  /** The invite exists, but the email didn't go out. Its link can be copied instead. `reason` may be "". */
-  | { email: string; status: "not_sent"; invite: IssuedInvite; reason: string }
+  /**
+   * The invite exists, but the email didn't go out. Its link can be copied instead. `reason` may
+   * be "". `retry` is false when trying again can't help, like email that isn't set up.
+   */
+  | { email: string; status: "not_sent"; invite: IssuedInvite; reason: string; retry: boolean }
   /** No invite was made. */
   | { email: string; status: "failed"; reason: string };
 
@@ -81,7 +84,7 @@ export async function inviteOne(task: InviteTask, steps: InviteSteps): Promise<I
     await steps.send(invite.id);
     return { email: task.email, status: "sent" };
   } catch (error) {
-    return { email: task.email, status: "not_sent", invite, reason: notSentReason(error) };
+    return { email: task.email, status: "not_sent", invite, reason: notSentReason(error), retry: !emailNotSetUp(error) };
   }
 }
 
@@ -89,11 +92,18 @@ const NOT_SENT_REASONS: Record<string, string> = {
   email_limit_reached: "You've sent 50 invite emails in the last 24 hours.",
   email_too_soon: "An email just went to them, so wait a minute before trying again.",
   email_not_set_up: "Email isn't set up yet.",
+  email_domain_not_verified: "Email isn't fully set up yet, so it can't reach other people.",
 };
 
 /** Why an email didn't go out, when it's worth saying, or "". */
 export function notSentReason(error: unknown): string {
   return NOT_SENT_REASONS[inviteErrorKey(error) ?? ""] ?? "";
+}
+
+/** Email isn't (fully) set up, so no email can reach them until it is: trying again can't help. */
+export function emailNotSetUp(error: unknown): boolean {
+  const key = inviteErrorKey(error);
+  return key === "email_not_set_up" || key === "email_domain_not_verified";
 }
 
 /** A few at a time: quick for 20, gentle on the database. Results stay in the order given. */
@@ -110,10 +120,13 @@ export async function inviteAll(tasks: InviteTask[], steps: InviteSteps, atOnce 
   return outcomes;
 }
 
-/** The ones worth trying again: the email didn't go out, or the invite couldn't be made. */
+/**
+ * The ones worth trying again: the email didn't go out, or the invite couldn't be made. Not
+ * emails that failed because email isn't set up: they'd only fail again.
+ */
 export function retryTasks(outcomes: InviteOutcome[]): InviteTask[] {
   return outcomes.flatMap((o): InviteTask[] =>
-    o.status === "not_sent" ? [{ email: o.email, invite: o.invite }] : o.status === "failed" ? [{ email: o.email }] : [],
+    o.status === "not_sent" ? (o.retry ? [{ email: o.email, invite: o.invite }] : []) : o.status === "failed" ? [{ email: o.email }] : [],
   );
 }
 
@@ -123,6 +136,13 @@ export function outcomeHeadline(outcomes: InviteOutcome[]): string {
   if (sent === outcomes.length) return sent === 1 ? `Invite sent to ${outcomes[0].email}` : `Invites sent to ${sent} people`;
   if (sent === 0) return outcomes.length === 1 ? "Invite not sent" : "No invites sent";
   return `Invites sent to ${sent} of ${outcomes.length} people`;
+}
+
+/** The line under the dialog's title once it's done. For one person, why it didn't go out. */
+export function outcomeDescription(outcomes: InviteOutcome[]): string {
+  if (outcomes.every((o) => o.status === "sent")) return "Each person gets an email with their link. It works for 7 days.";
+  if (outcomes.length === 1) return outcomeMessage(outcomes[0]);
+  return "Here's how it went for each person. Copy a link to send it yourself.";
 }
 
 /** One person's line in the results. */

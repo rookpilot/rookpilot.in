@@ -6,12 +6,13 @@
 // 1. claim_invite_email() runs as the caller: it checks they own the building, the invite is
 //    open, and they're within the limits (50 a day per sender, one a minute per address).
 // 2. Send it. 3. Record it, or free the claim if sending failed so they can try again.
+//    A refusal Resend explains (no verified domain yet) gets its own code; its text stays here.
 // The token is never returned or logged.
 
 // Types for the Supabase edge runtime (Deno.env, etc.) in your editor.
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "npm:@supabase/server@1";
-import { EmailNotSetUpError, sendEmail } from "../_shared/email/send.ts";
+import { EmailDomainNotVerifiedError, EmailNotSetUpError, sendEmail } from "../_shared/email/send.ts";
 import { inviteEmail, type InviteRole } from "../_shared/invites/template.ts";
 
 const APP_URL = (Deno.env.get("APP_URL") ?? "http://localhost:3000").replace(/\/+$/, "");
@@ -76,11 +77,14 @@ export default {
     } catch (sendError) {
       // 3a. Free the claim, so it doesn't count and they can try again.
       await ctx.supabaseAdmin.rpc("release_invite_email", { p_claim_id: claim.claim_id });
+      // Logged only: Resend's own words can hold the account owner's address.
       const message = sendError instanceof Error ? sendError.message : String(sendError);
       console.error("Invite email failed", { inviteId, claimId: claim.claim_id, error: message });
-      return sendError instanceof EmailNotSetUpError
-        ? fail(503, "email_not_set_up", "Email isn't set up yet.")
-        : fail(502, "send_failed", "The email didn't go out. Try again, or copy the link and send it yourself.");
+      if (sendError instanceof EmailNotSetUpError) return fail(503, "email_not_set_up", "Email isn't set up yet.");
+      if (sendError instanceof EmailDomainNotVerifiedError) {
+        return fail(503, "email_domain_not_verified", "Email isn't fully set up yet, so it can't reach other people. Copy the link and send it yourself.");
+      }
+      return fail(502, "send_failed", "The email didn't go out. Try again, or copy the link and send it yourself.");
     }
 
     // 3b. Record it. The email went out either way, so a failure here is only logged.

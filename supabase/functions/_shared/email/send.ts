@@ -4,17 +4,19 @@
 // Through Resend, unless LOCAL_MAIL_CATCHER_URL is set: then it goes to the local mail catcher
 // (Mailpit, http://127.0.0.1:54324) so emails can be read without a Resend domain. That only
 // works against local Supabase; anywhere else it refuses to send at all.
+//
+// RESEND_API_URL points Resend's calls somewhere else, for tests that stub Resend's answers. It
+// too is only read against local Supabase.
 
+import { EmailDomainNotVerifiedError, EmailNotSetUpError, resendError } from "./errors.ts";
 import type { EmailMessage } from "./message.ts";
 
 export type { EmailMessage };
+export { EmailDomainNotVerifiedError, EmailNotSetUpError };
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const FROM = Deno.env.get("REMINDERS_FROM") ?? "Rookpilot <onboarding@resend.dev>";
 const MAIL_CATCHER_URL = Deno.env.get("LOCAL_MAIL_CATCHER_URL");
-
-/** The email isn't set up here: no Resend key. Nothing was sent. */
-export class EmailNotSetUpError extends Error {}
 
 export function sendEmail(to: string, message: EmailMessage, idempotencyKey: string): Promise<string> {
   return MAIL_CATCHER_URL ? sendToMailCatcher(MAIL_CATCHER_URL, to, message) : sendWithResend(to, message, idempotencyKey);
@@ -22,7 +24,8 @@ export function sendEmail(to: string, message: EmailMessage, idempotencyKey: str
 
 async function sendWithResend(to: string, message: EmailMessage, idempotencyKey: string): Promise<string> {
   if (!RESEND_API_KEY) throw new EmailNotSetUpError("RESEND_API_KEY isn't set");
-  const response = await fetch("https://api.resend.com/emails", {
+  const base = (isLocalSupabase() && Deno.env.get("RESEND_API_URL")) || "https://api.resend.com";
+  const response = await fetch(new URL("/emails", base), {
     method: "POST",
     headers: {
       Authorization: `Bearer ${RESEND_API_KEY}`,
@@ -34,7 +37,7 @@ async function sendWithResend(to: string, message: EmailMessage, idempotencyKey:
     body: JSON.stringify({ from: FROM, to: [to], subject: message.subject, html: message.html, text: message.text }),
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`Resend ${response.status}: ${body.message ?? "send failed"}`);
+  if (!response.ok) throw resendError(response.status, body);
   return body.id;
 }
 

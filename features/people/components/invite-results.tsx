@@ -13,7 +13,7 @@ import type { Building } from "@/lib/domain/models";
 import { cn } from "@/lib/utils";
 
 import { copyText, inviteActions } from "../invite-actions";
-import { outcomeHeadline, outcomeMessage, retryTasks, type InviteOutcome } from "../invite-batch";
+import { outcomeDescription, outcomeHeadline, outcomeMessage, retryTasks, type InviteOutcome } from "../invite-batch";
 
 interface InviteResultsProps {
   building: Building;
@@ -49,18 +49,15 @@ export function InviteResults({ building, outcomes, role, onChange, onShowLink }
     <div className="flex flex-col gap-4" aria-busy={pending}>
       <DialogHeader>
         <DialogTitle className="font-heading text-lg font-bold">{outcomeHeadline(outcomes)}</DialogTitle>
-        <DialogDescription>
-          {allSent
-            ? "Each person gets an email with their link. It works for 7 days."
-            : "Here's how it went for each person. Copy a link to send it yourself."}
-        </DialogDescription>
+        {/* For one person this is why it didn't go out, so it's said once, up here. */}
+        <DialogDescription>{outcomeDescription(outcomes)}</DialogDescription>
       </DialogHeader>
 
       {!allSent && (
         <ul className="flex max-h-[50svh] flex-col divide-y overflow-y-auto rounded-lg border">
           {outcomes.map((outcome) => (
             <li key={outcome.email}>
-              <OutcomeRow outcome={outcome} onShowLink={onShowLink} />
+              <OutcomeRow outcome={outcome} showMessage={outcomes.length > 1} onShowLink={onShowLink} />
             </li>
           ))}
         </ul>
@@ -82,7 +79,14 @@ export function InviteResults({ building, outcomes, role, onChange, onShowLink }
   );
 }
 
-function OutcomeRow({ outcome, onShowLink }: { outcome: InviteOutcome; onShowLink: (invite: IssuedInvite) => void }) {
+interface OutcomeRowProps {
+  outcome: InviteOutcome;
+  /** Off for one person: the dialog's description already says how it went. */
+  showMessage: boolean;
+  onShowLink: (invite: IssuedInvite) => void;
+}
+
+function OutcomeRow({ outcome, showMessage, onShowLink }: OutcomeRowProps) {
   const ok = outcome.status === "sent";
   const Icon = ok ? Check : CircleAlert;
 
@@ -96,7 +100,7 @@ function OutcomeRow({ outcome, onShowLink }: { outcome: InviteOutcome; onShowLin
       <Icon aria-hidden className={cn("size-4 shrink-0", ok ? "text-muted-foreground" : "text-overdue")} />
       <span className="min-w-0 flex-[1_1_12rem]">
         <span className="block truncate text-sm font-medium">{outcome.email}</span>
-        <span className="block text-xs text-muted-foreground">{outcomeMessage(outcome)}</span>
+        {showMessage && <span className="block text-xs text-muted-foreground">{outcomeMessage(outcome)}</span>}
       </span>
       {outcome.status === "not_sent" && (
         <Button variant="outline" size="sm" onClick={() => void copy(outcome.invite)} aria-label={`Copy link for ${outcome.email}`}>

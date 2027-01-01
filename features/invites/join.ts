@@ -45,3 +45,12 @@ export function afterJoinPath(role: BuildingRole): string {
 export function inviteHeadline(details: Pick<InviteDetails, "inviterName" | "buildingName">): string {
   return details.inviterName ? `${details.inviterName} invited you to ${details.buildingName}` : `You're invited to ${details.buildingName}`;
 }
+
+/**
+ * Which examples the panel beside the page shows: chores for a member, the building for an owner.
+ * Only while they're invited or ready to join; every other state leaves the panel plain, so
+ * nothing appears and disappears as the page loads.
+ */
+export function invitePanelFor(view: JoinView): BuildingRole | null {
+  return view.kind === "signed-out" || view.kind === "can-join" ? view.details.role : null;
+}

@@ -5,6 +5,7 @@ import { InviteEmailError, type IssuedInvite } from "@/features/invites/api";
 import {
   emailListError,
   inviteAll,
+  outcomeDescription,
   outcomeHeadline,
   outcomeMessage,
   parseEmailList,
@@ -133,7 +134,7 @@ describe("inviting several people", () => {
     const outcomes: InviteOutcome[] = [
       { email: "ok@example.com", status: "sent" },
       { email: "in@example.com", status: "already_member" },
-      { email: "bounce@example.com", status: "not_sent", invite: issued("bounce@example.com"), reason: "" },
+      { email: "bounce@example.com", status: "not_sent", invite: issued("bounce@example.com"), reason: "", retry: true },
       { email: "offline@example.com", status: "failed", reason: "Something went wrong." },
     ];
     const tasks = retryTasks(outcomes);
@@ -159,6 +160,47 @@ describe("inviting several people", () => {
 
   it("does nothing for an empty list", async () => {
     expect(await inviteAll([], { create: async () => Promise.reject(new Error("no")), send: async () => undefined })).toEqual([]);
+  });
+});
+
+describe("when email isn't set up", () => {
+  const SETUP = "Email isn't fully set up yet, so it can't reach other people. Copy the link and send it yourself.";
+  const failWith = (codes: Record<string, string>): InviteSteps => ({
+    create: async (email) => issued(email),
+    send: async (inviteId) => {
+      const code = codes[inviteId.slice(3)];
+      if (code) throw new InviteEmailError("refused", code);
+    },
+  });
+
+  it("says email isn't fully set up when Resend only reaches its owner", async () => {
+    const outcomes = await inviteAll([{ email: "a@example.com" }], failWith({ "a@example.com": "email_domain_not_verified" }));
+    expect(outcomes[0]).toMatchObject({ status: "not_sent", retry: false });
+    expect(outcomeMessage(outcomes[0])).toBe(`Invite made, but the email didn't go out. ${SETUP}`);
+  });
+
+  it("puts the reason for one person under the title, not only in the list", async () => {
+    const outcomes = await inviteAll([{ email: "a@example.com" }], failWith({ "a@example.com": "email_domain_not_verified" }));
+    expect(outcomeHeadline(outcomes)).toBe("Invite not sent");
+    expect(outcomeDescription(outcomes)).toContain(SETUP);
+  });
+
+  it("offers no Try again when email not being set up is the only failure", async () => {
+    const outcomes = await inviteAll(
+      [{ email: "a@example.com" }, { email: "b@example.com" }, { email: "c@example.com" }],
+      failWith({ "a@example.com": "email_domain_not_verified", "b@example.com": "email_not_set_up" }),
+    );
+    expect(outcomes.map((o) => o.status)).toEqual(["not_sent", "not_sent", "sent"]);
+    expect(retryTasks(outcomes)).toEqual([]);
+  });
+
+  it("still offers Try again for the failures a retry could fix", async () => {
+    const outcomes = await inviteAll(
+      [{ email: "a@example.com" }, { email: "b@example.com" }, { email: "c@example.com" }],
+      failWith({ "a@example.com": "email_domain_not_verified", "b@example.com": "email_failed", "c@example.com": "email_too_soon" }),
+    );
+    expect(retryTasks(outcomes).map((t) => t.email)).toEqual(["b@example.com", "c@example.com"]);
+    expect(outcomeDescription(outcomes)).toBe("Here's how it went for each person. Copy a link to send it yourself.");
   });
 });
 
