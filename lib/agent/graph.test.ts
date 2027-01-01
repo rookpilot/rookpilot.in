@@ -232,6 +232,97 @@ describe("agent graph", () => {
   });
 });
 
+describe("the card's choices", () => {
+  beforeEach(() => vi.restoreAllMocks());
+  beforeEach(() => vi.mocked(callClaude).mockReset());
+  beforeEach(() => vi.mocked(loadToolContext).mockImplementation(async () => fakeToolContext({ calendar: true, gmail: false })));
+
+  it("are filled in for new records too, not only deletes", async () => {
+    vi.spyOn(findTool("create_calendar_event")!, "choices").mockResolvedValue({ calendar_id: { options: [{ value: "primary", label: "Pat" }], editable: true } });
+    claudeCalls({ name: "create_calendar_event", input: { calendar_id: "primary", title: "Spin", start: "2026-11-21T07:00", end: "2026-11-21T08:00", guessed: false } });
+    const { send, pending } = setup("sometimes", { calendar: true, gmail: false });
+    await send("add spin class tomorrow at 7");
+    expect((await pending())?.[0].choices).toEqual({ calendar_id: { options: [{ value: "primary", label: "Pat" }], editable: true } });
+  });
+});
+
+describe("inviting people from chat", () => {
+  beforeEach(() => vi.restoreAllMocks());
+  beforeEach(() => vi.mocked(callClaude).mockReset());
+  let ctx: ReturnType<typeof fakeToolContext>;
+  beforeEach(() => {
+    ctx = fakeToolContext();
+    vi.mocked(loadToolContext).mockImplementation(async () => ctx);
+  });
+
+  const invite = { emails: "ana@example.com, leo@example.com", role: "member" };
+
+  it("shows the card at every level, even when nothing was guessed", async () => {
+    for (const mode of ["rarely", "sometimes", "always"] as const) {
+      claudeCalls({ name: "invite_people", input: { ...invite, guessed: false } });
+      const { send, pending } = setup(mode);
+      await send("invite ana@example.com and leo@example.com as members");
+      const [change] = (await pending()) ?? [];
+      expect(change, mode).toMatchObject({ tool: "invite_people", kind: "write", input: invite });
+      // The role is a select on the card.
+      expect(change.choices?.role.editable, mode).toBe(true);
+    }
+    expect(ctx.invited).toEqual([]);
+  });
+
+  it("invites each person once confirmed, and says how it went", async () => {
+    claudeCalls({ name: "invite_people", input: { ...invite, guessed: false } });
+    const { send, resume } = setup("rarely");
+    await send("invite ana@example.com and leo@example.com as members");
+
+    claudeSays("Invited Ana and Leo as members.");
+    const out = await resume({ toolu_0: { action: "confirm" } });
+    expect(ctx.invited.map((i) => i.email)).toEqual(["ana@example.com", "leo@example.com"]);
+    const [result] = toolResults(out.messages);
+    expect(result.is_error).toBeUndefined();
+    expect(JSON.parse(result.content as string)).toMatchObject({ invited: "2 people", results: [{ result: "Invite sent." }, { result: "Invite sent." }] });
+  });
+
+  it("uses the emails and role the person changed on the card", async () => {
+    claudeCalls({ name: "invite_people", input: { ...invite, guessed: false } });
+    const { send, resume } = setup();
+    await send("invite ana and leo");
+
+    claudeSays("Invited Ana as an owner.");
+    await resume({ toolu_0: { action: "edit", input: { emails: "ana@example.com", role: "owner" } } });
+    expect(ctx.invited).toEqual([{ email: "ana@example.com", role: "owner" }]);
+  });
+
+  it("sends nothing when the card was cancelled, or an edit left a bad address", async () => {
+    claudeCalls({ name: "invite_people", input: { ...invite, guessed: false } });
+    const cancelled = setup();
+    await cancelled.send("invite ana and leo");
+    claudeSays("Okay, no invites.");
+    const out = await cancelled.resume({ toolu_0: { action: "cancel" } });
+    expect(toolResults(out.messages)[0].content).toBe("The person cancelled this change. Nothing was changed.");
+
+    claudeCalls({ name: "invite_people", input: { ...invite, guessed: false } });
+    const edited = setup();
+    await edited.send("invite ana and leo");
+    claudeSays("That address doesn't look right.");
+    const bad = await edited.resume({ toolu_0: { action: "edit", input: { emails: "ana@example, leo@example.com" } } });
+    expect(toolResults(bad.messages)[0]).toMatchObject({ is_error: true, content: "“ana@example” isn't an email address. Fix it or take it out. Nothing was sent." });
+    expect(ctx.invited).toEqual([]);
+  });
+
+  it("never puts an invite's link in the conversation Claude sees and the chat saves", async () => {
+    claudeCalls({ name: "list_people", input: {} }, { name: "invite_people", input: { ...invite, guessed: false } });
+    const { send, resume } = setup("rarely");
+    await send("who's here? and invite ana and leo");
+    claudeSays("Done.");
+    const out = await resume({ toolu_1: { action: "confirm" } });
+
+    const everything = JSON.stringify(out.messages) + JSON.stringify(vi.mocked(callClaude).mock.calls);
+    expect(everything).not.toContain("secret-token");
+    expect(everything).not.toContain("/invite/");
+  });
+});
+
 describe("Google Calendar", () => {
   const calendarOn = { calendar: true, gmail: false };
   beforeEach(() => vi.restoreAllMocks());
@@ -302,10 +393,10 @@ describe("Google Calendar", () => {
 
 describe("tools", () => {
   it("has one tool per action, with unique names", () => {
-    expect(TOOLS).toHaveLength(22);
-    expect(new Set(TOOLS.map((tool) => tool.name)).size).toBe(22);
+    expect(TOOLS).toHaveLength(24);
+    expect(new Set(TOOLS.map((tool) => tool.name)).size).toBe(24);
     const count = (kind: string) => TOOLS.filter((tool) => tool.kind === kind).length;
-    expect({ read: count("read"), write: count("write"), delete: count("delete") }).toEqual({ read: 6, write: 11, delete: 5 });
+    expect({ read: count("read"), write: count("write"), delete: count("delete") }).toEqual({ read: 7, write: 12, delete: 5 });
   });
 
   it("sends Claude an object schema for every tool", () => {
@@ -320,7 +411,12 @@ describe("tools", () => {
       ...{ create_contact: "new", update_contact: "edit", delete_contact: "delete" },
       ...{ create_room: "new", update_room: "edit", delete_room: "delete" },
       ...{ create_item: "new", update_item: "edit", delete_item: "delete" },
+      invite_people: "new",
     });
+  });
+
+  it("only lets inviting skip the levels: every other tool follows them", () => {
+    expect(TOOLS.filter((tool) => tool.alwaysAsk).map((tool) => tool.name)).toEqual(["invite_people"]);
   });
 
   it("asks Claude whether it guessed on every write, and only on writes", () => {

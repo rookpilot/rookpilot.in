@@ -18,6 +18,12 @@ describe("needsConfirmation", () => {
     }
   }
 
+  it("always shows the card for a tool that always asks, like inviting someone", () => {
+    for (const mode of ["rarely", "sometimes", "always"] as const) {
+      for (const change of ["new", "edit", "quick"] as const) expect(needsConfirmation(mode, change, false, true)).toBe(true);
+    }
+  });
+
   it("always shows the card when Claude guessed something", () => {
     expect(needsConfirmation("rarely", "quick", true)).toBe(true);
     expect(needsConfirmation("rarely", "new", true)).toBe(true);

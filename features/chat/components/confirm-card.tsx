@@ -1,16 +1,17 @@
 "use client";
 
-import { Check, Pencil, TriangleAlert, X } from "lucide-react";
+import { Check, Info, Pencil, TriangleAlert, X } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import type { Decision } from "@/lib/agent/state";
 import type { Decisions, PendingChange } from "@/lib/agent/nodes/humanReview";
 import { useAppData } from "@/lib/data/store";
 import { cn } from "@/lib/utils";
 
-import { describeChange, type Field } from "../describe";
+import { answeredChange, changeNote, describeChange, type Field } from "../describe";
 
 interface ConfirmCardProps {
   changes: PendingChange[];
@@ -64,13 +65,24 @@ function ChangeCard({
   onDecide: (decision: Decision) => void;
 }) {
   const data = useAppData();
-  const view = describeChange(change, data);
+  // Once answered with edits (also while other cards wait), show what was sent, not Claude's values.
+  const shown = answeredChange(change, decision);
+  const view = describeChange(shown, data);
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
+  const [problem, setProblem] = useState<string | null>(null);
   const isDelete = change.kind === "delete";
   const editable = view.fields.filter((field) => field.edit);
+  const note = changeNote(shown, editing ? values : {});
 
   function saveEdits() {
+    // Something the server would refuse, like a bad email: say so here, and send nothing.
+    for (const field of editable) {
+      const value = values[field.key];
+      const found = value !== undefined ? field.check?.(value) : null;
+      if (found) return setProblem(found);
+    }
+    setProblem(null);
     const input: Record<string, unknown> = {};
     for (const field of editable) {
       const value = values[field.key];
@@ -99,6 +111,19 @@ function ChangeCard({
         </dl>
       )}
 
+      {note && (
+        <p className="mt-2 flex gap-1.5 rounded-lg bg-muted px-2 py-1.5 text-xs text-muted-foreground">
+          <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+          {note}
+        </p>
+      )}
+
+      {problem && editing && (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {problem}
+        </p>
+      )}
+
       {change.effects && (
         <p className="mt-2 flex gap-1.5 rounded-lg bg-destructive/10 px-2 py-1.5 text-xs text-destructive">
           <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
@@ -109,16 +134,23 @@ function ChangeCard({
       {decision ? (
         <p className="mt-2 text-xs text-muted-foreground">{answered ? OUTCOMES[decision.action] : "Waiting for the other changes…"}</p>
       ) : editing ? (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" onClick={saveEdits} disabled={disabled}>
             <Check /> Save and confirm
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setEditing(false);
+              setProblem(null);
+            }}
+          >
             Back
           </Button>
         </div>
       ) : (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" variant={isDelete ? "destructive" : "default"} onClick={() => onDecide({ action: "confirm" })} disabled={disabled}>
             <Check /> {isDelete ? "Delete" : "Confirm"}
           </Button>
@@ -157,6 +189,8 @@ function Row({ field, editing, value, onChange }: { field: Field; editing: boole
               </option>
             ))}
           </select>
+        ) : editing && field.edit === "longtext" ? (
+          <Textarea id={id} rows={2} className="min-h-14 text-sm" value={value ?? String(field.value)} onChange={(e) => onChange(e.target.value)} />
         ) : editing && field.edit ? (
           <Input
             id={id}
@@ -166,10 +200,31 @@ function Row({ field, editing, value, onChange }: { field: Field; editing: boole
             value={value ?? String(field.value)}
             onChange={(e) => onChange(e.target.value)}
           />
+        ) : field.items ? (
+          <ul>
+            {field.items.map((item, i) => (
+              <li key={i}>
+                <EmailText value={item} />
+              </li>
+            ))}
+          </ul>
         ) : (
           field.text
         )}
       </dd>
+    </>
+  );
+}
+
+/** An address that may break after the @ first, so a long one splits where it reads best. */
+function EmailText({ value }: { value: string }) {
+  const at = value.indexOf("@");
+  if (at < 0) return value;
+  return (
+    <>
+      {value.slice(0, at + 1)}
+      <wbr />
+      {value.slice(at + 1)}
     </>
   );
 }

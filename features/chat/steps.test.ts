@@ -8,6 +8,16 @@ import { readEvents } from "./stream";
 const step = (tool: string, input: Record<string, unknown>, status: Step["status"] = "running"): Step => ({ id: "t", tool, input, status });
 
 describe("stepLabel", () => {
+  it("says who's being invited, and when no one could be", () => {
+    const data = fakeData();
+    expect(stepLabel(step("list_people", {}), data)).toBe("Checking who's in the building…");
+    expect(stepLabel(step("invite_people", { emails: "ana@example.com, leo@example.com" }), data)).toBe("Inviting 2 people…");
+    expect(stepLabel(step("invite_people", { emails: "ana@example.com, leo@example.com" }, "done"), data)).toBe("Invited 2 people");
+    expect(stepLabel(step("invite_people", { emails: "ana@example.com, leo@example.com" }, "failed"), data)).toBe("Couldn't invite them");
+    expect(stepLabel(step("invite_people", { emails: "Ana@Example.com" }, "done"), data)).toBe("Invited ana@example.com");
+    expect(stepLabel(step("invite_people", { emails: "ana@example.com" }, "failed"), data)).toBe("Couldn't invite ana@example.com");
+  });
+
   it("says what's happening, then what happened", () => {
     expect(stepLabel(step("list_work", { kind: "repair" }), fakeData())).toBe("Checking your repairs…");
     expect(stepLabel(step("list_work", { kind: "repair" }, "done"), fakeData())).toBe("Checked your repairs");

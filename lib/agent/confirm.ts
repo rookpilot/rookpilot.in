@@ -3,10 +3,13 @@
 // Each person picks how often Rookpilot checks with them: rarely, sometimes, or always. The
 // level and the type of change decide whether a change gets a card. Claude only reports whether
 // it guessed anything (the `guessed` field on every write tool), and a guess always gets a card.
+// A tool can also always ask (defineTool's `alwaysAsk`), for changes that reach other people or
+// give access, like inviting someone: those get a card at every level.
 //
 // | Change                        | Rarely | Sometimes | Always |
 // | ----------------------------- | ------ | --------- | ------ |
 // | Delete                        | card   | card      | card   |
+// | Tool that always asks         | card   | card      | card   |
 // | Claude guessed something      | card   | card      | card   |
 // | New record                    |        | card      | card   |
 // | Edit an existing record       |        | card      | card   |
@@ -39,7 +42,7 @@ export function confirmMode(context: Partial<AgentContext> | undefined): Confirm
   return mode && CONFIRM_MODES.includes(mode) ? mode : DEFAULT_CONFIRM_MODE;
 }
 
-/** Whether a change needs the confirm card. */
-export function needsConfirmation(mode: ConfirmMode, change: ChangeType, guessed: boolean): boolean {
-  return guessed || CARDED[mode].includes(change);
+/** Whether a change needs the confirm card. `alwaysAsk` comes from the tool (see defineTool). */
+export function needsConfirmation(mode: ConfirmMode, change: ChangeType, guessed: boolean, alwaysAsk = false): boolean {
+  return alwaysAsk || guessed || CARDED[mode].includes(change);
 }

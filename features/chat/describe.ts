@@ -1,8 +1,12 @@
+import { ROLE_DESCRIPTIONS } from "@/features/invites/invites";
+import { emailListError, parseEmailList } from "@/features/people/invite-batch";
 import type { PendingChange } from "@/lib/agent/nodes/humanReview";
+import type { Decision } from "@/lib/agent/state";
 import type { AppData } from "@/lib/data/types";
 import { formatShortDate } from "@/lib/dates";
 import { ROOM_KIND_LABELS, type RoomKind } from "@/lib/domain/room";
 import { formatRepeat, type RepeatRule } from "@/lib/domain/schedule";
+import type { BuildingRole } from "@/lib/domain/chore";
 import type { WorkStatus } from "@/lib/domain/models";
 import { WORK_STATUS_LABELS } from "@/lib/domain/work";
 
@@ -15,11 +19,15 @@ export type Field = {
   /** What the card shows. */
   text: string;
   /** How the person can change it on the card, if they can. Ids, lists and choices can't be edited here, except choices the server sent (select). */
-  edit?: "text" | "number" | "date" | "select";
+  edit?: "text" | "longtext" | "number" | "date" | "select";
   /** The raw value, for the edit input. For a select, the matching option's value. */
   value: unknown;
   /** For a select: what to pick from. */
   options?: { value: string; label: string }[];
+  /** For a list, like email addresses: one per line on the card. `text` still has them all. */
+  items?: string[];
+  /** For a text edit: what's wrong with a new value, or null when it's fine. Checked before it's sent. */
+  check?: (value: string) => string | null;
 };
 
 export type ChangeView = { title: string; record?: string; fields: Field[] };
@@ -66,6 +74,9 @@ const LABELS: Record<string, string> = {
 const CHOICES = new Set(["kind", "status", "performed_by", "active"]);
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The addresses in an invite's `emails` text, as typed. */
+const emailsIn = (input: Record<string, unknown>) => (typeof input.emails === "string" ? input.emails.split(/[\s,;]+/).filter(Boolean) : []);
 const label = (key: string) => LABELS[key] ?? capitalize(key.replaceAll("_", " "));
 
 /** The name of the record an update or delete is about, found by its id. */
@@ -118,6 +129,7 @@ function formatEventField(value: string, today?: string): string {
 }
 
 export function describeChange(change: PendingChange, data: AppData | null): ChangeView {
+  if (change.tool === "invite_people") return describeInvite(change);
   const title = TITLES[change.tool];
   // Calendar events live in Google, so the server looks up their name (change.record).
   const { id, event_id, ...rest } = change.input;
@@ -142,4 +154,45 @@ function choiceField(change: PendingChange, key: string, value: unknown): Field 
     value: option?.value ?? value,
     options: choice.options.map(({ value, label }) => ({ value, label })),
   };
+}
+
+/**
+ * Inviting people: the addresses, editable as one text, and the role as a select. Role shows
+ * even when Claude left it out, as Member: the tool's own default.
+ */
+function describeInvite(change: PendingChange): ChangeView {
+  const emails = emailsIn(change.input);
+  const role = choiceField(change, "role", change.input.role ?? "member");
+  return {
+    title: emails.length === 1 ? "Invite someone" : "Invite people",
+    fields: [
+      {
+        key: "emails",
+        label: emails.length === 1 ? "Email" : "Emails",
+        text: emails.join(", "),
+        // One per line, so a long list reads easily on a narrow card.
+        items: emails,
+        edit: "longtext",
+        value: change.input.emails,
+        check: (value) => emailListError(parseEmailList(value)),
+      },
+      role ?? { key: "role", label: "Role", text: change.input.role === "owner" ? "Owner" : "Member", value: change.input.role ?? "member" },
+    ],
+  };
+}
+
+/** A plain line under the fields about what the change means, with the card's unsaved `edits`. */
+export function changeNote(change: PendingChange, edits: Record<string, string> = {}): string | undefined {
+  if (change.tool !== "invite_people") return undefined;
+  const role: BuildingRole = (edits.role ?? change.input.role) === "owner" ? "owner" : "member";
+  const what = ROLE_DESCRIPTIONS[role];
+  return `${role === "owner" ? "An owner" : "A member"} ${what.charAt(0).toLowerCase()}${what.slice(1)}`;
+}
+
+/**
+ * The change as it was sent: once answered with edits, the person's values over Claude's, so the
+ * card shows what actually ran. Confirmed and cancelled changes are shown as Claude asked.
+ */
+export function answeredChange(change: PendingChange, decision: Decision | undefined): PendingChange {
+  return decision?.action === "edit" ? { ...change, input: { ...change.input, ...decision.input } } : change;
 }
