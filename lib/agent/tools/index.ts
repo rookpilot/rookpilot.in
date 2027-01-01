@@ -2,6 +2,7 @@ import type { GoogleServices } from "../context";
 import { createCalendarEvent, deleteCalendarEvent, listCalendarEvents, listCalendarsTool, updateCalendarEvent } from "./calendar";
 import type { AgentTool } from "./define";
 import { createContact, deleteContact, listContacts, updateContact } from "./contacts";
+import { sendEmail } from "./email";
 import { listHistory } from "./history";
 import { createItem, deleteItem, listItems, updateItem } from "./items";
 import { invitePeople, listPeople } from "./people";
@@ -50,7 +51,10 @@ export const TOOLS: AgentTool[] = [
 /** Google Calendar tools. Only offered when the person has connected Google Calendar. */
 export const CALENDAR_TOOLS: AgentTool[] = [listCalendarsTool, listCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent];
 
-const ALL_TOOLS = [...TOOLS, ...CALENDAR_TOOLS];
+/** Only offered when the person has connected Gmail. */
+export const GMAIL_TOOLS: AgentTool[] = [sendEmail];
+
+const ALL_TOOLS = [...TOOLS, ...CALENDAR_TOOLS, ...GMAIL_TOOLS];
 
 /** The tools this person's agent gets: every app tool, plus the Google ones they've connected. */
 export function toolsFor(google: GoogleServices): AgentTool[] {

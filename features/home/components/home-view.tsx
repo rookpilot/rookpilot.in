@@ -7,6 +7,7 @@ import { Page } from "@/components/layout/page";
 import { PageHeader } from "@/components/layout/page-header";
 import { NoBuilding } from "@/components/no-building";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GmailNotice } from "@/features/settings/components/gmail-notice";
 import { MarkDoneDialog } from "@/features/schedule/components/mark-done-dialog";
 import { useCurrentBuilding } from "@/features/shell/hooks/use-current-building";
 import { BUILDING_TYPE_INFO, formatAddressLine } from "@/lib/domain/building";
@@ -49,6 +50,7 @@ function Home({ data, building }: { data: AppData; building: Building }) {
 
   return (
     <Page className="max-w-5xl gap-8">
+      <GmailNotice />
       <div className="flex flex-col gap-5">
         <PageHeader
           eyebrow={`${greeting(new Date().getHours())} · ${BUILDING_TYPE_INFO[building.type].label}`}

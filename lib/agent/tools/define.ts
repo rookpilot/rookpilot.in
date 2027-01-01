@@ -5,6 +5,7 @@ import type { DataAction } from "@/lib/data/reducer";
 import type { AppData } from "@/lib/data/types";
 import type { BuildingRole } from "@/lib/domain/chore";
 import type { Building, ISODate } from "@/lib/domain/models";
+import type { OutgoingEmail, SendResult } from "@/lib/google/gmail";
 import type { GoogleService } from "@/lib/google/scopes";
 import type { ChangeType, ToolKind } from "../confirm";
 import type { GoogleServices } from "../context";
@@ -25,6 +26,8 @@ export type ToolContext = {
   google: GoogleServices;
   /** A fresh Google access token for one app, or null if it isn't connected (anymore). Never shown to Claude. */
   googleToken: (service: GoogleService) => Promise<string | null>;
+  /** Sends from the person's own Gmail. Only for emails they've approved. */
+  sendEmail: (email: OutgoingEmail) => Promise<SendResult[]>;
   /**
    * Creates and emails invites to `building` with this role, with the People tab's own code.
    * The database decides who may invite. The invites it returns hold their link: never show it to Claude.

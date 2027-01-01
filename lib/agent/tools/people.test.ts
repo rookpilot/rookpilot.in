@@ -125,7 +125,7 @@ describe("invite_people", () => {
       {
         email: "ana@example.com",
         result:
-          "Invite made, but the email didn't go out. Email isn't fully set up yet, so it can't reach other people. Copy the link and send it yourself. The link is in the People tab, under Waiting to join.",
+          "Invite made, but the email didn't go out. Connect Gmail in Settings to email invites. Copy the link and send it yourself. The link is in the People tab, under Waiting to join.",
       },
     ]);
   });

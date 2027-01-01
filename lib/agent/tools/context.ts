@@ -1,6 +1,7 @@
 import { createInvite, sendInviteEmail } from "@/features/invites/api";
 import { dataReducer } from "@/lib/data/reducer";
 import { loadAppData, persist } from "@/lib/data/remote";
+import { sendGmail } from "@/lib/google/gmail";
 import { getGoogleAccessToken } from "@/lib/google/tokens";
 import { googleServices, today, type AgentContext } from "../context";
 import type { ToolContext } from "./define";
@@ -19,6 +20,7 @@ export async function loadToolContext(context: Partial<AgentContext> | undefined
   if (!building) throw new Error(`Building ${buildingId} wasn't found, or this person can't see it.`);
 
   const google = googleServices(context);
+  const userId = async () => context?.userId ?? (await supabase.auth.getClaims()).data?.claims?.sub;
   const tools: ToolContext = {
     building,
     today: date,
@@ -30,8 +32,12 @@ export async function loadToolContext(context: Partial<AgentContext> | undefined
     google,
     async googleToken(service) {
       if (!google[service]) return null;
-      const userId = context?.userId ?? (await supabase.auth.getClaims()).data?.claims?.sub;
-      return userId ? getGoogleAccessToken(supabase, userId, service) : null;
+      const id = await userId();
+      return id ? getGoogleAccessToken(supabase, id, service) : null;
+    },
+    async sendEmail(email) {
+      const id = google.gmail ? await userId() : undefined;
+      return id ? sendGmail(supabase, id, email) : email.to.map((to) => ({ to, sent: false, reason: "not_connected" }));
     },
     // The People tab's own calls, as the signed-in person, so the database's owner check applies.
     // Bound to this building: a tool can't pick another one.

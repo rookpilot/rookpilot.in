@@ -86,13 +86,13 @@ describe.skipIf(!enabled)("the send-invite function when Resend refuses", () => 
   }
 
   for (const kind of ["testing", "unverified"]) {
-    it(`says email isn't fully set up when Resend says "${kind}", without Resend's words`, async () => {
+    it(`says to connect Gmail when Resend says "${kind}", without Resend's words`, async () => {
       const { status, text } = await callSendInvite(owner, invites[kind].id);
       expect(received).toContain(`${kind}-${accounts.run}@example.com`);
       expect(status).toBe(503);
       expect(JSON.parse(text)).toEqual({
         code: "email_domain_not_verified",
-        error: "Email isn't fully set up yet, so it can't reach other people. Copy the link and send it yourself.",
+        error: "Connect Gmail in Settings to email invites from your address, or copy the link and send it yourself.",
       });
       expect(text).not.toContain(OWNER_ADDRESS);
       expect(text).not.toContain("resend");
