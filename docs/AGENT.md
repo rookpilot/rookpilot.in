@@ -45,7 +45,7 @@ Past chats: the docked chat's history button shows them, and full-screen chat sw
 People connect Google apps in Settings → Connections. This is separate from signing in with Google. The flow is in `app/api/google/` and `lib/google/`, and it needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_TOKEN_KEY` (see `.env.example`). The saved Google token is encrypted before it reaches the database.
 
 - **Calendar:** the agent can list calendars, and list, create, change and delete events.
-- **Gmail:** it can be connected, but the agent has no Gmail tools yet.
+- **Gmail:** it can be connected, but the agent has no Gmail tools yet. Connecting asks only for `gmail.send`: Rookpilot can send, and can't read. Every feature that emails from someone's Gmail should use `sendGmail()` in `lib/google/gmail.ts`. It sends each person their own email and never retries, because Gmail can't drop a repeat.
 
 ## Seeing and testing it
 
