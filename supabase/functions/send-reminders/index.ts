@@ -6,6 +6,7 @@
 // Types for the Supabase edge runtime (Deno.env, etc.) in your editor.
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "npm:@supabase/server@1";
+import { gmailSenders } from "../_shared/google/senders.ts";
 import { sendMessage, type SendResult } from "../_shared/reminders/send.ts";
 import { isMilestone, type DueReminder } from "../_shared/reminders/types.ts";
 
@@ -34,7 +35,8 @@ export default {
     const due = (data ?? []) as DueReminder[];
 
     const results: SendResult[] = [];
-    for (const reminder of due) results.push(...(await sendMessage(ctx.supabaseAdmin, milestone, reminder)));
+    const senders = gmailSenders(ctx.supabaseAdmin);
+    for (const reminder of due) results.push(...(await sendMessage(ctx.supabaseAdmin, senders, milestone, reminder)));
 
     const failed = results.filter((r) => !r.ok);
     if (failed.length > 0) console.error("Reminders that failed", failed);

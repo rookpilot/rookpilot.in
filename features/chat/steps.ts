@@ -51,6 +51,11 @@ function words(step: Step, data: AppData | null): Words {
       return [`Inviting ${who}`, `Invited ${who}`, "Couldn't invite them"];
     }
 
+    case "send_email": {
+      const who = typeof input.to === "string" && input.to ? input.to.trim() : "them";
+      return [`Emailing ${who}`, `Emailed ${who}`, `Couldn't email ${who}`];
+    }
+
     case "create_work": {
       const what = quoted(input.title, `a ${workKind}`);
       return [`Adding ${what}`, `Added ${what}`, `Couldn't add ${what}`];

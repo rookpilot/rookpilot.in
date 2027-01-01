@@ -1,4 +1,4 @@
-import { ROLE_DESCRIPTIONS } from "@/features/invites/invites";
+import { isValidEmail, ROLE_DESCRIPTIONS } from "@/features/invites/invites";
 import { emailListError, parseEmailList } from "@/features/people/invite-batch";
 import type { PendingChange } from "@/lib/agent/nodes/humanReview";
 import type { Decision } from "@/lib/agent/state";
@@ -28,9 +28,17 @@ export type Field = {
   items?: string[];
   /** For a text edit: what's wrong with a new value, or null when it's fine. Checked before it's sent. */
   check?: (value: string) => string | null;
+  /** A whole message: shown under its label at full width with its line breaks, and a taller edit box. */
+  message?: boolean;
 };
 
-export type ChangeView = { title: string; record?: string; fields: Field[] };
+export type ChangeView = {
+  title: string;
+  record?: string;
+  fields: Field[];
+  /** What the main button says, when it isn't Confirm. Also after editing: "Save and send". */
+  action?: string;
+};
 
 const TITLES: Record<string, string | ((input: Record<string, unknown>) => string)> = {
   create_work: (input) => (input.kind === "repair" ? "New repair" : "New project"),
@@ -130,6 +138,7 @@ function formatEventField(value: string, today?: string): string {
 
 export function describeChange(change: PendingChange, data: AppData | null): ChangeView {
   if (change.tool === "invite_people") return describeInvite(change);
+  if (change.tool === "send_email") return describeEmail(change);
   const title = TITLES[change.tool];
   // Calendar events live in Google, so the server looks up their name (change.record).
   const { id, event_id, ...rest } = change.input;
@@ -181,8 +190,25 @@ function describeInvite(change: PendingChange): ChangeView {
   };
 }
 
+const notEmpty = (what: string) => (value: string) => (value.trim() ? null : `The email needs a ${what}.`);
+
+/** An email to a pro: the whole thing, as it will be sent, and every part editable. */
+function describeEmail({ input }: PendingChange): ChangeView {
+  const field = (key: string, label: string, rest: Partial<Field>): Field => ({ key, label, text: String(input[key] ?? ""), value: input[key] ?? "", edit: "text", ...rest });
+  return {
+    title: "New email",
+    action: "Send",
+    fields: [
+      field("to", "To", { check: (value) => (isValidEmail(value) ? null : "Enter one email address, like name@example.com.") }),
+      field("subject", "Subject", { check: notEmpty("subject") }),
+      field("message", "Message", { edit: "longtext", message: true, check: notEmpty("message") }),
+    ],
+  };
+}
+
 /** A plain line under the fields about what the change means, with the card's unsaved `edits`. */
 export function changeNote(change: PendingChange, edits: Record<string, string> = {}): string | undefined {
+  if (change.tool === "send_email") return "Sent from your Gmail. Replies go to your inbox.";
   if (change.tool !== "invite_people") return undefined;
   const role: BuildingRole = (edits.role ?? change.input.role) === "owner" ? "owner" : "member";
   const what = ROLE_DESCRIPTIONS[role];

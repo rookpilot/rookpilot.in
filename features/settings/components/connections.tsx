@@ -16,7 +16,7 @@ import { useGoogleConnection } from "../hooks/use-google-connection";
 
 const SERVICES: readonly { service: GoogleService; name: string; description: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
   { service: "calendar", name: "Google Calendar", description: "Add, change and remove events", Icon: GoogleCalendarIcon },
-  { service: "gmail", name: "Gmail", description: "Lets Rookpilot send email from your address. It can't read your email.", Icon: GmailIcon },
+  { service: "gmail", name: "Gmail", description: "Sends your invites, reminders, chore emails, and messages you approve. Can't read your email.", Icon: GmailIcon },
 ];
 
 /** The Google apps Rookpilot can use: one switch each, and the Google account once at the top. */

@@ -41,7 +41,7 @@ describe("sendInviteEmail", () => {
     const unverified = clientAnswering({ data: null, error: httpError(503, { code: "email_domain_not_verified", error: "Not set up." }) });
     const error = await failure(sendInviteEmail(unverified.client, "i"));
     expect(error.hint).toBe("email_domain_not_verified");
-    expect(inviteErrorMessage(error)).toBe("Email isn't fully set up yet, so it can't reach other people. Copy the link and send it yourself.");
+    expect(inviteErrorMessage(error)).toBe("Connect Gmail in Settings to email invites from your address, or copy the link and send it yourself.");
   });
 
   it("fails plainly when the function is missing, down or answers oddly", async () => {

@@ -163,8 +163,8 @@ describe("inviting several people", () => {
   });
 });
 
-describe("when email isn't set up", () => {
-  const SETUP = "Email isn't fully set up yet, so it can't reach other people. Copy the link and send it yourself.";
+describe("when Gmail isn't connected", () => {
+  const SETUP = "Connect Gmail in Settings to email invites. Copy the link and send it yourself.";
   const failWith = (codes: Record<string, string>): InviteSteps => ({
     create: async (email) => issued(email),
     send: async (inviteId) => {
@@ -173,7 +173,7 @@ describe("when email isn't set up", () => {
     },
   });
 
-  it("says email isn't fully set up when Resend only reaches its owner", async () => {
+  it("says to connect Gmail when Resend only reaches its owner", async () => {
     const outcomes = await inviteAll([{ email: "a@example.com" }], failWith({ "a@example.com": "email_domain_not_verified" }));
     expect(outcomes[0]).toMatchObject({ status: "not_sent", retry: false });
     expect(outcomeMessage(outcomes[0])).toBe(`Invite made, but the email didn't go out. ${SETUP}`);
@@ -185,13 +185,19 @@ describe("when email isn't set up", () => {
     expect(outcomeDescription(outcomes)).toContain(SETUP);
   });
 
-  it("offers no Try again when email not being set up is the only failure", async () => {
+  it("offers no Try again when Gmail not being connected is the only failure", async () => {
     const outcomes = await inviteAll(
       [{ email: "a@example.com" }, { email: "b@example.com" }, { email: "c@example.com" }],
       failWith({ "a@example.com": "email_domain_not_verified", "b@example.com": "email_not_set_up" }),
     );
     expect(outcomes.map((o) => o.status)).toEqual(["not_sent", "not_sent", "sent"]);
     expect(retryTasks(outcomes)).toEqual([]);
+  });
+
+  it("offers no Try again when Gmail may have sent it, and doesn't say it didn't go out", async () => {
+    const outcomes = await inviteAll([{ email: "a@example.com" }], failWith({ "a@example.com": "email_unclear" }));
+    expect(retryTasks(outcomes)).toEqual([]);
+    expect(outcomeMessage(outcomes[0])).toBe("Invite made. Gmail didn't say whether it went out, so check your Sent folder.");
   });
 
   it("still offers Try again for the failures a retry could fix", async () => {

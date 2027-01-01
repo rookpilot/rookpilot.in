@@ -5,14 +5,15 @@
 //
 // 1. claim_invite_email() runs as the caller: it checks they own the building, the invite is
 //    open, and they're within the limits (50 a day per sender, one a minute per address).
-// 2. Send it. 3. Record it, or free the claim if sending failed so they can try again.
+// 2. Send it, from the caller's own Gmail if they connected it. 3. Record it, or free the claim if sending failed so they can try again.
 //    A refusal Resend explains (no verified domain yet) gets its own code; its text stays here.
 // The token is never returned or logged.
 
 // Types for the Supabase edge runtime (Deno.env, etc.) in your editor.
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "npm:@supabase/server@1";
-import { EmailDomainNotVerifiedError, EmailNotSetUpError, sendEmail } from "../_shared/email/send.ts";
+import { EmailDomainNotVerifiedError, EmailNotSetUpError, GmailError, sendEmail } from "../_shared/email/send.ts";
+import { gmailSenders } from "../_shared/google/senders.ts";
 import { inviteEmail, type InviteRole } from "../_shared/invites/template.ts";
 
 const APP_URL = (Deno.env.get("APP_URL") ?? "http://localhost:3000").replace(/\/+$/, "");
@@ -73,17 +74,24 @@ export default {
         expiresAt: claim.expires_at,
         timeZone: claim.time_zone,
       });
-      providerId = await sendEmail(claim.email, message, `invite-email/${claim.claim_id}`);
+      const senderId = ctx.userClaims?.id;
+      const senders = gmailSenders(ctx.supabaseAdmin);
+      providerId = await sendEmail(claim.email, message, `invite-email/${claim.claim_id}`, async () => (senderId ? await senders(senderId) : null));
     } catch (sendError) {
-      // 3a. Free the claim, so it doesn't count and they can try again.
-      await ctx.supabaseAdmin.rpc("release_invite_email", { p_claim_id: claim.claim_id });
+      // 3a. Free the claim, so it doesn't count and they can try again. Not when Gmail gave no clear
+      //     answer: it may have gone out.
+      const gmail = sendError instanceof GmailError ? sendError.reason : null;
+      if (gmail !== "unknown") await ctx.supabaseAdmin.rpc("release_invite_email", { p_claim_id: claim.claim_id });
       // Logged only: Resend's own words can hold the account owner's address.
       const message = sendError instanceof Error ? sendError.message : String(sendError);
       console.error("Invite email failed", { inviteId, claimId: claim.claim_id, error: message });
-      if (sendError instanceof EmailNotSetUpError) return fail(503, "email_not_set_up", "Email isn't set up yet.");
+      if (sendError instanceof EmailNotSetUpError) return fail(503, "email_not_set_up", "Connect Gmail in Settings to email invites from your address, or copy the link and send it yourself.");
       if (sendError instanceof EmailDomainNotVerifiedError) {
-        return fail(503, "email_domain_not_verified", "Email isn't fully set up yet, so it can't reach other people. Copy the link and send it yourself.");
+        return fail(503, "email_domain_not_verified", "Connect Gmail in Settings to email invites from your address, or copy the link and send it yourself.");
       }
+      if (gmail === "unknown") return fail(502, "email_unclear", "Gmail didn't say whether the email went out. Check your Sent folder first.");
+      if (gmail === "reconnect") return fail(503, "gmail_reconnect", "Gmail needs connecting again in Settings.");
+      if (gmail === "limit") return fail(429, "gmail_limit", "Gmail won't send more emails from your address for now.");
       return fail(502, "send_failed", "The email didn't go out. Try again, or copy the link and send it yourself.");
     }
 

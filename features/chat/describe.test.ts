@@ -6,6 +6,29 @@ import { answeredChange, changeNote, describeChange } from "./describe";
 
 const change = (tool: string, input: Record<string, unknown>, kind: "write" | "delete" = "write") => ({ toolCallId: "t", tool, kind, input });
 
+describe("an email", () => {
+  const email = change("send_email", { to: "sam@example.com", subject: "Leak", message: "Hi Sam,\n\nCan you come?" });
+
+  it("shows all of it, editable, with Send as the button", () => {
+    const view = describeChange(email, fakeData());
+    expect(view).toMatchObject({ title: "New email", action: "Send" });
+    expect(view.fields.map(({ label, text, edit }) => ({ label, text, edit }))).toEqual([
+      { label: "To", text: "sam@example.com", edit: "text" },
+      { label: "Subject", text: "Leak", edit: "text" },
+      { label: "Message", text: "Hi Sam,\n\nCan you come?", edit: "longtext" },
+    ]);
+  });
+
+  it("catches a bad address or an empty part before it's sent", () => {
+    const [to, subject, message] = describeChange(email, fakeData()).fields;
+    expect(to.check!("sam")).toMatch(/one email address/);
+    expect(to.check!("a@example.com, b@example.com")).toMatch(/one email address/);
+    expect(to.check!("lee@example.com")).toBeNull();
+    expect(subject.check!(" ")).toMatch(/needs a subject/);
+    expect(message.check!("")).toMatch(/needs a message/);
+  });
+});
+
 describe("describeChange", () => {
   it("shows a new project with names instead of ids, and which fields can be edited", () => {
     const view = describeChange(change("create_work", { kind: "project", title: "Fire pit", room_id: "yard", budget: 500, planned_on: "2027-04-01" }), fakeData());

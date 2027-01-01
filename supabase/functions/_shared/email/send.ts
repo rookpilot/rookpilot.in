@@ -1,7 +1,8 @@
 // supabase/functions/_shared/email/send.ts
 // Sends one email, for every function that emails (reminders, invites). Returns the email's id.
 //
-// Through Resend, unless LOCAL_MAIL_CATCHER_URL is set: then it goes to the local mail catcher
+// From a person's own Gmail when the caller passes their token (google/senders.ts), else through
+// Resend, unless LOCAL_MAIL_CATCHER_URL is set: then it goes to the local mail catcher
 // (Mailpit, http://127.0.0.1:54324) so emails can be read without a Resend domain. That only
 // works against local Supabase; anywhere else it refuses to send at all.
 //
@@ -9,17 +10,25 @@
 // too is only read against local Supabase.
 
 import { EmailDomainNotVerifiedError, EmailNotSetUpError, resendError } from "./errors.ts";
+import { GmailError, sendWithGmail } from "./gmail.ts";
 import type { EmailMessage } from "./message.ts";
 
 export type { EmailMessage };
-export { EmailDomainNotVerifiedError, EmailNotSetUpError };
+export { EmailDomainNotVerifiedError, EmailNotSetUpError, GmailError };
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const FROM = Deno.env.get("REMINDERS_FROM") ?? "Rookpilot <onboarding@resend.dev>";
 const MAIL_CATCHER_URL = Deno.env.get("LOCAL_MAIL_CATCHER_URL");
 
-export function sendEmail(to: string, message: EmailMessage, idempotencyKey: string): Promise<string> {
-  return MAIL_CATCHER_URL ? sendToMailCatcher(MAIL_CATCHER_URL, to, message) : sendWithResend(to, message, idempotencyKey);
+/**
+ * `gmailToken` finds whose Gmail to send from, or null for none. Gmail has no idempotency key: on a
+ * GmailError with reason "unknown" the email may have gone out, so callers mustn't send it again.
+ */
+export async function sendEmail(to: string, message: EmailMessage, idempotencyKey: string, gmailToken: () => Promise<string | null>): Promise<string> {
+  // Checked first, so local tests never reach Google.
+  if (MAIL_CATCHER_URL) return sendToMailCatcher(MAIL_CATCHER_URL, to, message);
+  const token = await gmailToken();
+  return token ? `gmail:${await sendWithGmail(token, to, message)}` : sendWithResend(to, message, idempotencyKey);
 }
 
 async function sendWithResend(to: string, message: EmailMessage, idempotencyKey: string): Promise<string> {

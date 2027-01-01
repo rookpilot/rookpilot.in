@@ -68,13 +68,13 @@ Chores live in two tables: `chores` (what, how often, who by default) and `chore
 [Scheduled Job] ──► [Reminders Function] ◄─────────────┘
                              │
                              ▼
-                      [Email] (Resend)
+                      [Email] (Gmail or Resend)
 ```
 
 ## Integrations
 
 - **Google Calendar:** the assistant can read, add, change, and delete events.
-- **Gmail:** you can connect it so Rookpilot can send email from your address, but nothing uses it yet. Invites and messages to pros are planned.
+- **Gmail:** sends invites, reminders and chore emails from your address. The assistant can also email your pros, and you approve each one first. It can't read your email.
 - **Google sign-in:** log in with Google or with an email and password.
 
 ## Technology Stack
@@ -82,7 +82,7 @@ Chores live in two tables: `chores` (what, how often, who by default) and `chore
 - **App:** Next.js 16, React 19, TypeScript, Tailwind CSS v4, shadcn/ui
 - **AI:** Claude, LangGraph, LangSmith (optional tracing)
 - **Data:** Supabase (Postgres, Auth, Storage, Edge Functions)
-- **Email:** Resend
+- **Email:** Gmail, or Resend when Gmail isn't connected
 
 ## Local Development
 

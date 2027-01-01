@@ -7,10 +7,20 @@
 
 import type { GoogleServices } from "./context";
 
-/** The agent node's prompt for this person: the base prompt, plus a line for each Google app they've connected. */
+/** The agent node's prompt for this person: the base prompt, plus a section for the Google apps they've connected. */
 export function agentSystemPrompt(google: GoogleServices): string {
-  return google.calendar ? `${AGENT_SYSTEM_PROMPT}\n\n${CALENDAR_SECTION}` : AGENT_SYSTEM_PROMPT;
+  return [AGENT_SYSTEM_PROMPT, google.calendar && CALENDAR_SECTION, google.gmail ? GMAIL_SECTION : NO_GMAIL_SECTION].filter(Boolean).join("\n\n");
 }
+
+/** Added when Gmail is connected. */
+const GMAIL_SECTION = `# Email
+You can email a pro from the person's own Gmail with send_email. When they ask you to, write the whole email and call the tool: they always see it on a card first and can edit it there, so don't paste the draft into the chat as well. If they ask for changes, call it again with the new version.
+
+Find the pro's address with list_contacts. If there isn't one, ask for it, and never make one up. Write as the person, in a friendly and direct way, using only what they told you or what the records say: don't invent dates, prices or details. Sign with their own name, which list_people marks with is_you, or leave the signature out if you can't find it. You can't read their email or see replies.`;
+
+/** Added when it isn't. */
+const NO_GMAIL_SECTION = `# Email
+You can't send email to pros, because this person hasn't connected Gmail. If they ask you to, write the message in your reply so they can copy it, and mention that connecting Gmail in Settings lets you send it for them.`;
 
 /** Added when Google Calendar is connected. */
 const CALENDAR_SECTION = `# Google Calendar

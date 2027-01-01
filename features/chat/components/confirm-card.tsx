@@ -136,7 +136,7 @@ function ChangeCard({
       ) : editing ? (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" onClick={saveEdits} disabled={disabled}>
-            <Check /> Save and confirm
+            <Check /> {view.action ? `Save and ${view.action.toLowerCase()}` : "Save and confirm"}
           </Button>
           <Button
             size="sm"
@@ -152,7 +152,7 @@ function ChangeCard({
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" variant={isDelete ? "destructive" : "default"} onClick={() => onDecide({ action: "confirm" })} disabled={disabled}>
-            <Check /> {isDelete ? "Delete" : "Confirm"}
+            <Check /> {view.action ?? (isDelete ? "Delete" : "Confirm")}
           </Button>
           {editable.length > 0 && (
             <Button size="sm" variant="outline" onClick={() => setEditing(true)} disabled={disabled}>
@@ -172,10 +172,10 @@ function Row({ field, editing, value, onChange }: { field: Field; editing: boole
   const id = useId();
   return (
     <>
-      <dt className="text-muted-foreground">
+      <dt className={cn("text-muted-foreground", field.message && "col-span-2 mt-1")}>
         <label htmlFor={editing && field.edit ? id : undefined}>{field.label}</label>
       </dt>
-      <dd className="min-w-0 break-words">
+      <dd className={cn("min-w-0 break-words", field.message && "col-span-2 whitespace-pre-wrap")}>
         {editing && field.edit === "select" ? (
           <select
             id={id}
@@ -190,7 +190,7 @@ function Row({ field, editing, value, onChange }: { field: Field; editing: boole
             ))}
           </select>
         ) : editing && field.edit === "longtext" ? (
-          <Textarea id={id} rows={2} className="min-h-14 text-sm" value={value ?? String(field.value)} onChange={(e) => onChange(e.target.value)} />
+          <Textarea id={id} rows={field.message ? 10 : 2} className={cn("text-sm", field.message ? "min-h-48" : "min-h-14")} value={value ?? String(field.value)} onChange={(e) => onChange(e.target.value)} />
         ) : editing && field.edit ? (
           <Input
             id={id}

@@ -54,7 +54,7 @@ export type InviteOutcome =
   | { email: string; status: "already_invited" }
   /**
    * The invite exists, but the email didn't go out. Its link can be copied instead. `reason` may
-   * be "". `retry` is false when trying again can't help, like email that isn't set up.
+   * be "". `retry` is false when trying again can't help, like when Gmail isn't connected.
    */
   | { email: string; status: "not_sent"; invite: IssuedInvite; reason: string; retry: boolean }
   /** No invite was made. */
@@ -84,15 +84,18 @@ export async function inviteOne(task: InviteTask, steps: InviteSteps): Promise<I
     await steps.send(invite.id);
     return { email: task.email, status: "sent" };
   } catch (error) {
-    return { email: task.email, status: "not_sent", invite, reason: notSentReason(error), retry: !emailNotSetUp(error) };
+    return { email: task.email, status: "not_sent", invite, reason: notSentReason(error), retry: canRetry(error) };
   }
 }
 
 const NOT_SENT_REASONS: Record<string, string> = {
   email_limit_reached: "You've sent 50 invite emails in the last 24 hours.",
   email_too_soon: "An email just went to them, so wait a minute before trying again.",
-  email_not_set_up: "Email isn't set up yet.",
-  email_domain_not_verified: "Email isn't fully set up yet, so it can't reach other people.",
+  email_not_set_up: "Connect Gmail in Settings to email invites.",
+  email_domain_not_verified: "Connect Gmail in Settings to email invites.",
+  email_unclear: "Gmail didn't say whether it went out, so check your Sent folder.",
+  gmail_reconnect: "Gmail needs connecting again in Settings.",
+  gmail_limit: "Gmail won't send more emails from your address for now.",
 };
 
 /** Why an email didn't go out, when it's worth saying, or "". */
@@ -100,10 +103,14 @@ export function notSentReason(error: unknown): string {
   return NOT_SENT_REASONS[inviteErrorKey(error) ?? ""] ?? "";
 }
 
-/** Email isn't (fully) set up, so no email can reach them until it is: trying again can't help. */
-export function emailNotSetUp(error: unknown): boolean {
-  const key = inviteErrorKey(error);
-  return key === "email_not_set_up" || key === "email_domain_not_verified";
+/**
+ * Failures where trying again right away can't help (Gmail isn't connected, or is at its limit), or
+ * could email them twice (Gmail didn't say whether it went out).
+ */
+const NO_RETRY = ["email_not_set_up", "email_domain_not_verified", "email_unclear", "gmail_reconnect", "gmail_limit"];
+
+export function canRetry(error: unknown): boolean {
+  return !NO_RETRY.includes(inviteErrorKey(error) ?? "");
 }
 
 /** A few at a time: quick for 20, gentle on the database. Results stay in the order given. */
@@ -122,7 +129,7 @@ export async function inviteAll(tasks: InviteTask[], steps: InviteSteps, atOnce 
 
 /**
  * The ones worth trying again: the email didn't go out, or the invite couldn't be made. Not
- * emails that failed because email isn't set up: they'd only fail again.
+ * emails where a retry can't help (see canRetry).
  */
 export function retryTasks(outcomes: InviteOutcome[]): InviteTask[] {
   return outcomes.flatMap((o): InviteTask[] =>
@@ -155,6 +162,8 @@ export function outcomeMessage(outcome: InviteOutcome): string {
     case "already_invited":
       return "Already invited. Copy their link under Waiting to join.";
     case "not_sent":
+      // It may have gone out, so don't say it didn't.
+      if (outcome.reason === NOT_SENT_REASONS.email_unclear) return `Invite made. ${outcome.reason}`;
       return ["Invite made, but the email didn't go out.", outcome.reason, "Copy the link and send it yourself."].filter(Boolean).join(" ");
     case "failed":
       return outcome.reason;

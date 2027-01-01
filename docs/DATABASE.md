@@ -62,7 +62,7 @@ Each person turns reminders on in Settings → Reminders; they're off until then
 1. A scheduled job calls the `send-reminders` edge function (`supabase/functions/send-reminders/`) once for each kind of reminder: `7_days`, `today` or `overdue`. The schedule itself isn't in this repo.
 2. Each run first calls `fill_chore_turns()`, which keeps every repeating chore's dates 8 weeks ahead. If that fails, it's logged and the reminders still go out.
 3. `reminders_due()` in the database works out who should hear about what, using each person's own time zone.
-4. The function records each email in `notification_log` before sending it through Resend, so running a job twice doesn't send it twice. If sending fails, the record is removed and the next run tries again.
+4. The function records each email in `notification_log` before sending it, so running a job twice doesn't send it twice. If sending fails, the record is removed and the next run tries again. If Gmail gives no clear answer, the record stays, so nobody gets the same reminder twice.
 
 ## Chore emails
 
@@ -86,15 +86,24 @@ Limits, so it can't be used to send spam: 50 invite emails per sender per 24 hou
 
 Both functions send through `supabase/functions/_shared/email/send.ts`. Its settings are secrets of the edge functions (locally, a file passed with `--env-file`):
 
+Each email goes out from a person's own Gmail if they've connected it in Settings:
+
+- **Invites:** the owner who sends it.
+- **Building reminders:** the person's own, to themselves.
+- **Chore emails:** an owner of the building, the earliest one with Gmail connected.
+
+Without a connected Gmail, it goes through Resend. When Google refuses a saved connection, it's marked expired and Home asks the person to reconnect. While the Google project is in testing mode, that happens every 7 days.
+
 | Setting | What it does |
 | --- | --- |
-| `RESEND_API_KEY` | Sends through Resend. Without it, nothing is sent and invites fall back to Copy link. |
-| `REMINDERS_FROM` | The sender for every function email, like `Rookpilot <hello@rookpilot.in>`. Without it, emails come from Resend's test address, which only reaches the Resend account owner's own inbox. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY` | Let the functions send from connected Gmail accounts. Use the same values as the app: another `GOOGLE_TOKEN_KEY` can't read the saved connections. Without them, everything goes through Resend. |
+| `RESEND_API_KEY` | Sends through Resend when there's no connected Gmail. Without either, nothing is sent and invites fall back to Copy link. |
+| `REMINDERS_FROM` | The sender for emails through Resend, like `Rookpilot <hello@rookpilot.in>`. Without it, emails come from Resend's test address, which only reaches the Resend account owner's own inbox. |
 | `APP_URL` | The address the emails' links open (`http://localhost:3000` if not set). |
-| `LOCAL_MAIL_CATCHER_URL` | Local only, off unless set. Sends every function email to the local inbox instead of Resend. Set it to `http://inbucket:8025`. It refuses to send at all against the hosted project. |
+| `LOCAL_MAIL_CATCHER_URL` | Local only, off unless set. Sends every function email to the local inbox instead of Gmail or Resend. Set it to `http://inbucket:8025`. It refuses to send at all against the hosted project. |
 | `RESEND_API_URL` | Local only, for tests. Sends Resend's calls to a stub instead. Ignored against the hosted project. |
 
-Until a domain is verified in Resend, it only delivers to the Resend account owner's own address. Inviting anyone else then says email isn't fully set up, and the owner copies the link instead.
+Until a domain is verified in Resend, it only delivers to the Resend account owner's own address. Inviting anyone else without Gmail connected says to connect it, and the owner can copy the link instead.
 
 To read the emails locally without a Resend domain, put this in `supabase/functions/.env`:
 

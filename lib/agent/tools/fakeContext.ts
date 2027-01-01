@@ -3,6 +3,7 @@ import { dataReducer, type DataAction } from "@/lib/data/reducer";
 import type { AppData } from "@/lib/data/types";
 import type { BuildingRole } from "@/lib/domain/chore";
 import type { Building } from "@/lib/domain/models";
+import type { OutgoingEmail, SendResult } from "@/lib/google/gmail";
 import type { GoogleService } from "@/lib/google/scopes";
 import { NO_GOOGLE, type GoogleServices } from "../context";
 import type { ToolContext } from "./define";
@@ -74,7 +75,7 @@ export function fakeData(): AppData {
 export const fakeToken = (email: string) => `secret-token-for-${email}`;
 
 /** `google` says which Google apps are connected (none by default). */
-export function fakeToolContext(google: Partial<GoogleServices> = {}): ToolContext & { saved: DataAction[]; invited: { email: string; role: BuildingRole }[] } {
+export function fakeToolContext(google: Partial<GoogleServices> = {}): ToolContext & { saved: DataAction[]; invited: { email: string; role: BuildingRole }[]; emailed: OutgoingEmail[] } {
   const data = fakeData();
   const context = {
     building: data.buildings[0],
@@ -82,6 +83,7 @@ export function fakeToolContext(google: Partial<GoogleServices> = {}): ToolConte
     data,
     saved: [] as DataAction[],
     invited: [] as { email: string; role: BuildingRole }[],
+    emailed: [] as OutgoingEmail[],
     async save(action: DataAction) {
       context.saved.push(action);
       context.data = dataReducer(context.data, action);
@@ -89,6 +91,11 @@ export function fakeToolContext(google: Partial<GoogleServices> = {}): ToolConte
     google: { ...NO_GOOGLE, ...google },
     // A made-up token for each connected app.
     googleToken: async (service: GoogleService) => (context.google[service] ? `token-${service}` : null),
+    // Every email goes out.
+    sendEmail: async (email: OutgoingEmail): Promise<SendResult[]> => {
+      context.emailed.push(email);
+      return email.to.map((to) => ({ to, sent: true, id: `mail-${to}` }));
+    },
     // Every invite is made and emailed. Tests swap this out for refusals and failed emails.
     inviteSteps: (role: BuildingRole) => ({
       create: async (email: string): Promise<IssuedInvite> => {
