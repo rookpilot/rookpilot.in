@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeData } from "@/lib/agent/tools/fakeContext";
 
-import { changeNote, describeChange } from "./describe";
+import { answeredChange, changeNote, describeChange } from "./describe";
 
 const change = (tool: string, input: Record<string, unknown>, kind: "write" | "delete" = "write") => ({ toolCallId: "t", tool, kind, input });
 
@@ -129,5 +129,44 @@ describe("the invite card", () => {
 
   it("has no note for other changes", () => {
     expect(changeNote(change("create_work", { kind: "project", title: "Deck" }))).toBeUndefined();
+  });
+});
+
+describe("an answered card", () => {
+  const roleChoice = { role: { options: [{ value: "member", label: "Member" }, { value: "owner", label: "Owner" }], editable: true } };
+  const invite = { ...change("invite_people", { emails: "ana@example.com, leo@example.com", role: "member" }), choices: roleChoice };
+  const rows = (view: ReturnType<typeof describeChange>) => view.fields.map(({ label, text }) => [label, text]);
+
+  it("shows what was sent after edits: the addresses, the role and its note", () => {
+    const sent = answeredChange(invite, { action: "edit", input: { emails: "sam@example.com", role: "owner" } });
+    const view = describeChange(sent, fakeData());
+    expect(view.title).toBe("Invite someone");
+    expect(rows(view)).toEqual([
+      ["Email", "sam@example.com"],
+      ["Role", "Owner"],
+    ]);
+    expect(changeNote(sent)).toBe("An owner sees and changes everything, like you.");
+  });
+
+  it("shows an edited select and number on any tool", () => {
+    const calendars = { calendar_id: { options: [{ value: "primary", label: "Pat" }, { value: "gym", label: "Gym" }], editable: true } };
+    const event = { ...change("create_calendar_event", { calendar_id: "primary", title: "Spin" }), choices: calendars };
+    expect(rows(describeChange(answeredChange(event, { action: "edit", input: { calendar_id: "gym" } }), fakeData()))).toEqual([
+      ["Calendar", "Gym"],
+      ["Title", "Spin"],
+    ]);
+
+    const project = change("create_work", { kind: "project", title: "Fire pit", budget: 500 });
+    expect(rows(describeChange(answeredChange(project, { action: "edit", input: { budget: 750, title: "Big fire pit" } }), fakeData()))).toEqual([
+      ["Kind", "Project"],
+      ["Title", "Big fire pit"],
+      ["Budget", "$750"],
+    ]);
+  });
+
+  it("keeps Claude's values when plainly confirmed, cancelled, or not answered yet", () => {
+    for (const decision of [{ action: "confirm" } as const, { action: "cancel" } as const, undefined]) {
+      expect(answeredChange(invite, decision)).toBe(invite);
+    }
   });
 });

@@ -11,7 +11,7 @@ import type { Decisions, PendingChange } from "@/lib/agent/nodes/humanReview";
 import { useAppData } from "@/lib/data/store";
 import { cn } from "@/lib/utils";
 
-import { changeNote, describeChange, type Field } from "../describe";
+import { answeredChange, changeNote, describeChange, type Field } from "../describe";
 
 interface ConfirmCardProps {
   changes: PendingChange[];
@@ -65,13 +65,15 @@ function ChangeCard({
   onDecide: (decision: Decision) => void;
 }) {
   const data = useAppData();
-  const view = describeChange(change, data);
+  // Once answered with edits (also while other cards wait), show what was sent, not Claude's values.
+  const shown = answeredChange(change, decision);
+  const view = describeChange(shown, data);
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const isDelete = change.kind === "delete";
   const editable = view.fields.filter((field) => field.edit);
-  const note = changeNote(change, editing ? values : {});
+  const note = changeNote(shown, editing ? values : {});
 
   function saveEdits() {
     // Something the server would refuse, like a bad email: say so here, and send nothing.
@@ -132,7 +134,7 @@ function ChangeCard({
       {decision ? (
         <p className="mt-2 text-xs text-muted-foreground">{answered ? OUTCOMES[decision.action] : "Waiting for the other changes…"}</p>
       ) : editing ? (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" onClick={saveEdits} disabled={disabled}>
             <Check /> Save and confirm
           </Button>
@@ -148,7 +150,7 @@ function ChangeCard({
           </Button>
         </div>
       ) : (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" variant={isDelete ? "destructive" : "default"} onClick={() => onDecide({ action: "confirm" })} disabled={disabled}>
             <Check /> {isDelete ? "Delete" : "Confirm"}
           </Button>

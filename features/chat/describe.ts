@@ -1,6 +1,7 @@
 import { ROLE_DESCRIPTIONS } from "@/features/invites/invites";
 import { emailListError, parseEmailList } from "@/features/people/invite-batch";
 import type { PendingChange } from "@/lib/agent/nodes/humanReview";
+import type { Decision } from "@/lib/agent/state";
 import type { AppData } from "@/lib/data/types";
 import { formatShortDate } from "@/lib/dates";
 import { ROOM_KIND_LABELS, type RoomKind } from "@/lib/domain/room";
@@ -186,4 +187,12 @@ export function changeNote(change: PendingChange, edits: Record<string, string> 
   const role: BuildingRole = (edits.role ?? change.input.role) === "owner" ? "owner" : "member";
   const what = ROLE_DESCRIPTIONS[role];
   return `${role === "owner" ? "An owner" : "A member"} ${what.charAt(0).toLowerCase()}${what.slice(1)}`;
+}
+
+/**
+ * The change as it was sent: once answered with edits, the person's values over Claude's, so the
+ * card shows what actually ran. Confirmed and cancelled changes are shown as Claude asked.
+ */
+export function answeredChange(change: PendingChange, decision: Decision | undefined): PendingChange {
+  return decision?.action === "edit" ? { ...change, input: { ...change.input, ...decision.input } } : change;
 }
