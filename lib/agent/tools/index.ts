@@ -4,6 +4,7 @@ import type { AgentTool } from "./define";
 import { createContact, deleteContact, listContacts, updateContact } from "./contacts";
 import { listHistory } from "./history";
 import { createItem, deleteItem, listItems, updateItem } from "./items";
+import { invitePeople, listPeople } from "./people";
 import { createRoom, deleteRoom, listRooms, updateRoom } from "./rooms";
 import { completeSchedule, createSchedule, deleteSchedule, listSchedules, updateSchedule } from "./schedules";
 import { createWork, deleteWork, listWork, updateWork } from "./work";
@@ -11,7 +12,7 @@ import { createWork, deleteWork, listWork, updateWork } from "./work";
 export type { ToolKind } from "../confirm";
 export type { AgentTool, ToolContext } from "./define";
 
-/** Every tool the agent has. Basic create/read/update/delete over each tab of the app. */
+/** Every tool the agent has. Basic create/read/update/delete over each tab of the app, and inviting people. */
 export const TOOLS: AgentTool[] = [
   // Projects & repairs
   listWork,
@@ -24,6 +25,9 @@ export const TOOLS: AgentTool[] = [
   updateSchedule,
   completeSchedule,
   deleteSchedule,
+  // People (who log in) and invites
+  listPeople,
+  invitePeople,
   // Contacts
   listContacts,
   createContact,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeData } from "@/lib/agent/tools/fakeContext";
 
-import { describeChange } from "./describe";
+import { changeNote, describeChange } from "./describe";
 
 const change = (tool: string, input: Record<string, unknown>, kind: "write" | "delete" = "write") => ({ toolCallId: "t", tool, kind, input });
 
@@ -83,5 +83,51 @@ describe("describeChange", () => {
 
     const remove = describeChange({ ...change("delete_calendar_event", { event_id: "e", calendar_id: "gym" }, "delete"), choices: { calendar_id: { options, editable: false } } }, fakeData());
     expect(remove.fields).toMatchObject([{ label: "Calendar", text: "Pat - Gym", edit: undefined }]);
+  });
+});
+
+describe("the invite card", () => {
+  const roleChoice = { role: { options: [{ value: "member", label: "Member" }, { value: "owner", label: "Owner" }], editable: true } };
+  const invite = (input: Record<string, unknown>) => ({ ...change("invite_people", input), choices: roleChoice });
+
+  it("shows one person, their role as a select, and what the role can do", () => {
+    const one = invite({ emails: "ana@example.com", role: "member" });
+    const view = describeChange(one, fakeData());
+    expect(view.title).toBe("Invite someone");
+    expect(view.fields.map(({ label, text, edit }) => ({ label, text, edit }))).toEqual([
+      { label: "Email", text: "ana@example.com", edit: "longtext" },
+      { label: "Role", text: "Member", edit: "select" },
+    ]);
+    expect(changeNote(one)).toBe("A member sees only the chores assigned to them.");
+  });
+
+  it("lists several people so they wrap between addresses, and shows an owner", () => {
+    const many = invite({ emails: "ana@example.com,leo@example.com  kim@example.com", role: "owner" });
+    const view = describeChange(many, fakeData());
+    expect(view.title).toBe("Invite people");
+    expect(view.fields[0]).toMatchObject({
+      label: "Emails",
+      text: "ana@example.com, leo@example.com, kim@example.com",
+      items: ["ana@example.com", "leo@example.com", "kim@example.com"],
+    });
+    expect(view.fields[1]).toMatchObject({ text: "Owner", value: "owner" });
+    expect(changeNote(many)).toBe("An owner sees and changes everything, like you.");
+  });
+
+  it("shows Member when Claude left the role out, and follows a role picked while editing", () => {
+    const noRole = invite({ emails: "ana@example.com" });
+    expect(describeChange(noRole, fakeData()).fields[1]).toMatchObject({ label: "Role", text: "Member", value: "member" });
+    expect(changeNote(noRole, { role: "owner" })).toBe("An owner sees and changes everything, like you.");
+  });
+
+  it("checks edited emails before they're sent", () => {
+    const [emails] = describeChange(invite({ emails: "ana@example.com" }), fakeData()).fields;
+    expect(emails.check?.("ana@example.com, leo@example.com")).toBeNull();
+    expect(emails.check?.("ana@example")).toBe("“ana@example” isn't an email address. Fix it or take it out.");
+    expect(emails.check?.("")).toBe("Enter an email address like name@example.com.");
+  });
+
+  it("has no note for other changes", () => {
+    expect(changeNote(change("create_work", { kind: "project", title: "Deck" }))).toBeUndefined();
   });
 });

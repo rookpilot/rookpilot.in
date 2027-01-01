@@ -10,8 +10,8 @@ import type { Choices } from "../tools/define";
 // fields, so they can confirm it, edit the fields, or cancel it. Not a Claude call.
 //
 // Every write and delete comes through here. Whether a change gets a card depends on the
-// person's level (rarely, sometimes, always), the type of change, and whether Claude guessed
-// anything (see confirm.ts). Changes that don't need a card are confirmed right away, and if
+// person's level (rarely, sometimes, always), the type of change, whether Claude guessed
+// anything, and whether the tool always asks (see confirm.ts). Changes that don't need a card are confirmed right away, and if
 // none need one, the graph doesn't pause.
 //
 // interrupt() is LangGraph's human-in-the-loop pause: it saves the graph's state and stops.
@@ -43,7 +43,7 @@ export const humanReviewNode: GraphNode<typeof AgentState, Partial<AgentContext>
     const kind = tool?.kind;
     if (!tool || (kind !== "write" && kind !== "delete")) continue;
     const { guessed, ...input } = call.input as Record<string, unknown>;
-    if (needsConfirmation(confirmMode(config.context), tool.change(input), guessed === true)) {
+    if (needsConfirmation(confirmMode(config.context), tool.change(input), guessed === true, tool.alwaysAsk)) {
       changes.push({ toolCallId: call.id, tool: call.name, kind, input });
     } else {
       confirmed[call.id] = { action: "confirm" };
@@ -71,7 +71,8 @@ async function addEffects(changes: PendingChange[], context: Partial<AgentContex
     described.map(async (change) => {
       const tool = findTool(change.tool)!;
       try {
-        const input = tool.parse(change.input);
+        // The card's input has `guessed` taken off, but a write tool's schema still needs it.
+        const input = tool.parse(change.kind === "write" ? { ...change.input, guessed: false } : change.input);
         const [effects, record, choices] = await Promise.all([tool.effects?.(input, toolContext), tool.record?.(input, toolContext), tool.choices?.(input, toolContext)]);
         if (effects) change.effects = effects;
         if (record) change.record = record;

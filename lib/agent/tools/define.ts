@@ -1,7 +1,9 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod";
+import type { InviteSteps } from "@/features/people/invite-batch";
 import type { DataAction } from "@/lib/data/reducer";
 import type { AppData } from "@/lib/data/types";
+import type { BuildingRole } from "@/lib/domain/chore";
 import type { Building, ISODate } from "@/lib/domain/models";
 import type { GoogleService } from "@/lib/google/scopes";
 import type { ChangeType, ToolKind } from "../confirm";
@@ -23,6 +25,11 @@ export type ToolContext = {
   google: GoogleServices;
   /** A fresh Google access token for one app, or null if it isn't connected (anymore). Never shown to Claude. */
   googleToken: (service: GoogleService) => Promise<string | null>;
+  /**
+   * Creates and emails invites to `building` with this role, with the People tab's own code.
+   * The database decides who may invite. The invites it returns hold their link: never show it to Claude.
+   */
+  inviteSteps: (role: BuildingRole) => InviteSteps;
 };
 
 export type AgentTool = {
@@ -33,6 +40,8 @@ export type AgentTool = {
   definition: Tool;
   /** For writes and deletes: what this change does, which decides whether it gets a card (see confirm.ts). */
   change: (input: Record<string, unknown>) => ChangeType;
+  /** Always show the confirm card, at every level (see confirm.ts). */
+  alwaysAsk?: boolean;
   /** Checks Claude's input against the schema and drops guessed. Throws if it doesn't match. */
   parse: (input: unknown) => unknown;
   run: (input: unknown, context: ToolContext) => Promise<unknown>;
@@ -70,6 +79,8 @@ export function defineTool<Input extends z.ZodObject>(options: {
    * Quick actions, like marking something done, say so here.
    */
   change?: Exclude<ChangeType, "delete"> | ((input: Record<string, unknown>) => Exclude<ChangeType, "delete">);
+  /** For changes that reach other people or give access, like inviting someone: always show the card. */
+  alwaysAsk?: boolean;
   /** Claude reads this to decide when to call the tool, so say what it's for and when to use it. */
   description: string;
   input: Input;
@@ -79,7 +90,7 @@ export function defineTool<Input extends z.ZodObject>(options: {
   choices?: (input: z.infer<Input>, context: ToolContext) => Promise<Choices>;
   requires?: GoogleService;
 }): AgentTool {
-  const { name, kind, description, input, run, effects, record, choices, requires } = options;
+  const { name, kind, description, input, run, effects, record, choices, requires, alwaysAsk } = options;
   const schema = kind === "write" ? input.extend({ guessed }) : input;
   const change = options.change ?? (name.startsWith("create_") ? "new" : "edit");
 
@@ -104,6 +115,7 @@ export function defineTool<Input extends z.ZodObject>(options: {
     ...(record && { record: (args: unknown, context: ToolContext) => record(args as z.infer<Input>, context) }),
     ...(choices && { choices: (args: unknown, context: ToolContext) => choices(args as z.infer<Input>, context) }),
     ...(requires && { requires }),
+    ...(alwaysAsk && { alwaysAsk }),
   };
 }
 

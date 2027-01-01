@@ -1,12 +1,15 @@
+import type { IssuedInvite } from "@/features/invites/api";
 import { dataReducer, type DataAction } from "@/lib/data/reducer";
 import type { AppData } from "@/lib/data/types";
+import type { BuildingRole } from "@/lib/domain/chore";
 import type { Building } from "@/lib/domain/models";
 import type { GoogleService } from "@/lib/google/scopes";
 import { NO_GOOGLE, type GoogleServices } from "../context";
 import type { ToolContext } from "./define";
 
 // A tool context with a small made-up building, for tests. Changes go through the app's
-// reducer instead of Supabase, and are kept in `saved` so tests can check them.
+// reducer instead of Supabase, and are kept in `saved` so tests can check them. Invites are
+// made up too, kept in `invited`, each with a secret token tests can look for.
 
 const building = (id: string, name: string): Building => ({
   id,
@@ -50,24 +53,35 @@ export function fakeData(): AppData {
     attachments: [],
     chores: [],
     choreTurns: [],
-    people: [{ buildingId: "b1", userId: "user-1", name: "Pat", role: "owner" }],
+    people: [
+      { buildingId: "b1", userId: "user-1", name: "Pat", role: "owner" },
+      { buildingId: "b1", userId: "user-2", name: "Lee", role: "member" },
+    ],
     userId: "user-1",
-    emails: {},
-    invites: [],
+    emails: { "user-1": "pat@example.com", "user-2": "lee@example.com" },
+    invites: [
+      { id: "inv-1", buildingId: "b1", email: "kim@example.com", role: "member", token: "secret-token-kim", invitedBy: "user-1", createdAt: "2026-11-18T10:00:00Z", expiresAt: "2026-11-25T10:00:00Z", emailedAt: "2026-11-18T10:00:05Z" },
+      { id: "inv-2", buildingId: "b1", email: "old@example.com", role: "owner", token: "secret-token-old", invitedBy: "user-1", createdAt: "2026-11-01T10:00:00Z", expiresAt: "2026-11-08T10:00:00Z", emailedAt: null },
+      { id: "inv-3", buildingId: "b2", email: "theirs@example.com", role: "member", token: "secret-token-theirs", invitedBy: "user-9", createdAt: "2026-11-18T10:00:00Z", expiresAt: "2026-11-25T10:00:00Z", emailedAt: null },
+    ],
     memberOf: [],
     currentBuildingId: "b1",
     today: "2026-11-20",
   };
 }
 
+/** The made-up invite token for an address, so tests can check it never shows. */
+export const fakeToken = (email: string) => `secret-token-for-${email}`;
+
 /** `google` says which Google apps are connected (none by default). */
-export function fakeToolContext(google: Partial<GoogleServices> = {}): ToolContext & { saved: DataAction[] } {
+export function fakeToolContext(google: Partial<GoogleServices> = {}): ToolContext & { saved: DataAction[]; invited: { email: string; role: BuildingRole }[] } {
   const data = fakeData();
   const context = {
     building: data.buildings[0],
     today: data.today,
     data,
     saved: [] as DataAction[],
+    invited: [] as { email: string; role: BuildingRole }[],
     async save(action: DataAction) {
       context.saved.push(action);
       context.data = dataReducer(context.data, action);
@@ -75,6 +89,14 @@ export function fakeToolContext(google: Partial<GoogleServices> = {}): ToolConte
     google: { ...NO_GOOGLE, ...google },
     // A made-up token for each connected app.
     googleToken: async (service: GoogleService) => (context.google[service] ? `token-${service}` : null),
+    // Every invite is made and emailed. Tests swap this out for refusals and failed emails.
+    inviteSteps: (role: BuildingRole) => ({
+      create: async (email: string): Promise<IssuedInvite> => {
+        context.invited.push({ email, role });
+        return { id: `invite-${email}`, email, role, token: fakeToken(email), expiresAt: "2026-11-27T00:00:00Z" };
+      },
+      send: async () => undefined,
+    }),
   };
   return context;
 }

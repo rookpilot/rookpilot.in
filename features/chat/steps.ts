@@ -1,3 +1,4 @@
+import { parseEmailList } from "@/features/people/invite-batch";
 import type { AppData } from "@/lib/data/types";
 
 // What the chat shows while the agent works: one line per tool, in plain words.
@@ -41,6 +42,14 @@ function words(step: Step, data: AppData | null): Words {
       return [`Looking at items${inRoom}`, `Looked at items${inRoom}`, `Couldn't look at items${inRoom}`];
     case "list_history":
       return ["Checking your history", "Checked your history", "Couldn't check your history"];
+    case "list_people":
+      return ["Checking who's in the building", "Checked who's in the building", "Couldn't check who's in the building"];
+    case "invite_people": {
+      const emails = typeof input.emails === "string" ? parseEmailList(input.emails).emails : [];
+      if (emails.length === 1) return [`Inviting ${emails[0]}`, `Invited ${emails[0]}`, `Couldn't invite ${emails[0]}`];
+      const who = emails.length > 1 ? `${emails.length} people` : "people";
+      return [`Inviting ${who}`, `Invited ${who}`, "Couldn't invite them"];
+    }
 
     case "create_work": {
       const what = quoted(input.title, `a ${workKind}`);
